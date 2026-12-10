@@ -83,6 +83,27 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         private int _ignoredPid = -1;
 
+        /// <summary>
+        /// Process id the user chose not to restart (answered No), the automatic check attaches without asking again.
+        /// </summary>
+        private int _noRestartPid = -1;
+
+        /// <summary>
+        /// Process id and number of NotReady results in a row of the automatic check, to give up on a hung game.
+        /// </summary>
+        private int _notReadyPid = -1;
+        private int _notReadyCount = 0;
+
+        /// <summary>
+        /// When we last restarted the game ourselves, the new process isn't offered a restart for a while.
+        /// </summary>
+        private DateTime _restartedAt = DateTime.MinValue;
+
+        /// <summary>
+        /// Last status text without the timestamp.
+        /// </summary>
+        private string _lastStatusText;
+
         private enum GameCheckResult
         {
             NotRunning,      // no game process
@@ -228,9 +249,42 @@ namespace EldenRingFPSUnlockAndMore
                 {
                     GameCheckResult result = await CheckGame(false, true);
                     if (result == GameCheckResult.Attached)
+                    {
+                        _notReadyPid = -1;
+                        _notReadyCount = 0;
+                        _restartedAt = DateTime.MinValue;
                         StartReadingGame();
+                    }
+                    else if (result == GameCheckResult.NotRunning)
+                    {
+                        _notReadyPid = -1;
+                        _notReadyCount = 0;
+                        // a start that never brought the game up would leave "starting..." forever, errors stay visible
+                        if (_lastStatusText == "starting game..." || _lastStatusText == "starting Seamless Co-op...")
+                            UpdateStatus("waiting for game...", Brushes.White);
+                    }
                     else if (result == GameCheckResult.NotReady)
-                        UpdateStatus("game not ready, retrying...", Brushes.White); // transient, keep checking this process
+                    {
+                        // a hung game would be checked (~12 s each) forever, give up after a few tries in a row
+                        Process current = Process.GetProcessesByName(Properties.Settings.Default.GameName).FirstOrDefault();
+                        int currentPid = current != null ? current.Id : -1;
+                        if (currentPid == _notReadyPid)
+                            _notReadyCount++;
+                        else
+                        {
+                            _notReadyPid = currentPid;
+                            _notReadyCount = 1;
+                        }
+                        if (_notReadyCount >= 6)
+                        {
+                            _ignoredPid = currentPid;
+                            _notReadyPid = -1;
+                            _notReadyCount = 0;
+                            UpdateStatus("game not responding, use a start button...", Brushes.Red);
+                        }
+                        else
+                            UpdateStatus("game not ready, retrying...", Brushes.White); // transient, keep checking this process
+                    }
                     else if (result == GameCheckResult.Failed)
                     {
                         // don't retry (and show the same error) every 2 seconds, the start buttons still work
@@ -334,6 +388,33 @@ namespace EldenRingFPSUnlockAndMore
                 timeout += 500;
             }
 
+            // a start button was pressed but the game hangs: offer to restart it instead of waiting forever
+            game.Refresh();
+            if (!fromTimer && !game.HasExited && !game.Responding)
+            {
+                MessageBoxResult answer = MessageBox.Show("The game isn't responding.\n\nDo you want to close it and start it again?", "Elden Ring FPS Unlocker and more", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (answer != MessageBoxResult.Yes)
+                    return GameCheckResult.Cancelled;
+                foreach (Process hung in procList)
+                {
+                    try
+                    {
+                        hung.Kill();
+                        hung.WaitForExit(3000);
+                    }
+                    catch (Exception killEx)
+                    {
+                        LogToFile($"Couldn't close game process: {killEx.Message}");
+                    }
+                    finally
+                    {
+                        hung.Close();
+                    }
+                }
+                await Task.Delay(2500);
+                return GameCheckResult.NotRunning; // the caller resets and starts the game
+            }
+
             // check if game is running without EAC
             ServiceController eacService = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Contains("EasyAntiCheat") &&
                                                                                                (s.Status == System.ServiceProcess.ServiceControllerStatus.Running ||
@@ -364,6 +445,9 @@ namespace EldenRingFPSUnlockAndMore
             // Seamless Co-op was requested but the game runs vanilla offline
             bool wrongMode = seamless && !seamlessLoaded && !eacRunning && appIdExists;
             bool needsRestart = eacRunning || (!seamlessLoaded && !appIdExists) || wrongMode;
+            // the user already declined to restart this process, or we just restarted it ourselves (EAC may still run)
+            if (game.Id == _noRestartPid || (DateTime.Now - _restartedAt).TotalMinutes < 3)
+                needsRestart = false;
 
             if (needsRestart)
             {
@@ -376,6 +460,7 @@ namespace EldenRingFPSUnlockAndMore
                     case MessageBoxResult.No:
                         if (!fromTimer)
                             _ignoredPid = -1;
+                        _noRestartPid = game.Id; // AttachTo may return NotReady, don't ask again on the next tick
                         return await AttachTo(game);
                     case MessageBoxResult.Yes:
                     {
@@ -417,6 +502,7 @@ namespace EldenRingFPSUnlockAndMore
                         ResetGame();
                         if (!await SafeStartGame(filePath, seamless))
                             return GameCheckResult.Failed;
+                        _restartedAt = DateTime.Now; // EAC may not have stopped, don't offer a restart of the new process
                         // don't attach right away: the window may not be up yet, and a Failed result would ignore the
                         // new pid; NotReady lets the timer (started by ResetGame) retry and attach once the game is up
                         return GameCheckResult.NotReady;
@@ -1525,6 +1611,7 @@ namespace EldenRingFPSUnlockAndMore
         private void UpdateStatus(string text, Brush color)
         {
             _lastStatusColor = color;
+            _lastStatusText = text;
             tbStatus.Background = ThemeManager.MapStatus(color);
             Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] {text}");
             tbStatus.Text = $"{DateTime.Now:HH:mm:ss} {text}";
@@ -1584,10 +1671,14 @@ namespace EldenRingFPSUnlockAndMore
             bStartSeamless.IsEnabled = false;
             try
             {
+                // an explicit button press asks about a restart again
+                _noRestartPid = -1;
+                _restartedAt = DateTime.MinValue;
                 GameCheckResult res = await CheckGame(seamless);
                 switch (res)
                 {
                     case GameCheckResult.Attached:
+                        _restartedAt = DateTime.MinValue;
                         StartReadingGame();
                         break;
                     case GameCheckResult.AlreadyAttached:
