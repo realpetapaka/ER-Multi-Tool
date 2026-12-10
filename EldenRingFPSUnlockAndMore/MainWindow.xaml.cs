@@ -15,6 +15,7 @@ using System.Management;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Security.Principal;
+using System.Windows.Interop;
 
 namespace EldenRingFPSUnlockAndMore
 {
@@ -67,9 +68,45 @@ namespace EldenRingFPSUnlockAndMore
         internal readonly DispatcherTimer _dispatcherTimerGameCheck = new DispatcherTimer(DispatcherPriority.Send);
         internal readonly BackgroundWorker _bgwScanGame = new BackgroundWorker();
 
+        /// <summary>
+        /// Last status colour requested in code, re-mapped when the theme changes.
+        /// </summary>
+        private Brush _lastStatusColor;
+
         public MainWindow()
         {
+            ThemeManager.Apply(Properties.Settings.Default.Theme);
             InitializeComponent();
+            UpdateThemeLabel();
+            SourceInitialized += (s, e) => ApplyTitleBarTheme();
+            ThemeManager.ThemeChanged += (s, e) =>
+            {
+                ApplyTitleBarTheme();
+                if (_lastStatusColor != null)
+                    tbStatus.Background = ThemeManager.MapStatus(_lastStatusColor);
+            };
+        }
+
+        /// <summary>
+        /// Asks Windows for a dark or light title bar to match the theme.
+        /// </summary>
+        private void ApplyTitleBarTheme()
+        {
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero)
+                return;
+            int useDark = ThemeManager.IsDark ? 1 : 0;
+            try
+            {
+                if (WinAPI.DwmSetWindowAttribute(hwnd, WinAPI.DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int)) != 0)
+                    WinAPI.DwmSetWindowAttribute(hwnd, WinAPI.DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+            }
+            catch { } // older Windows without the attribute
+        }
+
+        private void UpdateThemeLabel()
+        {
+            rTheme.Text = $"Theme: {ThemeManager.DisplayName(Properties.Settings.Default.Theme)}";
         }
 
         /// <summary>
@@ -127,6 +164,7 @@ namespace EldenRingFPSUnlockAndMore
         {
             // save all settings
             Properties.Settings.Default.Save();
+            ThemeManager.Detach();
 
             // cleanup
             if (_gameAccessHwnd != IntPtr.Zero)
@@ -1202,7 +1240,8 @@ namespace EldenRingFPSUnlockAndMore
         /// <param name="color">The color to use.</param>
         private void UpdateStatus(string text, Brush color)
         {
-            tbStatus.Background = color;
+            _lastStatusColor = color;
+            tbStatus.Background = ThemeManager.MapStatus(color);
             Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] {text}");
             tbStatus.Text = $"{DateTime.Now:HH:mm:ss} {text}";
         }
@@ -1213,6 +1252,13 @@ namespace EldenRingFPSUnlockAndMore
         {
             Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri));
             e.Handled = true;
+        }
+
+        private void hlTheme_Click(object sender, RoutedEventArgs e)
+        {
+            Properties.Settings.Default.Theme = ThemeManager.Next(Properties.Settings.Default.Theme);
+            ThemeManager.Apply(Properties.Settings.Default.Theme);
+            UpdateThemeLabel();
         }
 
         private void bPatch_Click(object sender, RoutedEventArgs e)

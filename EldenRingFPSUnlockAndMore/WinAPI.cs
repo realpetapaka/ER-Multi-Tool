@@ -7,6 +7,12 @@ namespace EldenRingFPSUnlockAndMore
     {
         internal const uint PROCESS_ALL_ACCESS = 0x001F0FFF;
 
+        internal const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        internal const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int pvAttribute, int cbAttribute);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         internal static extern IntPtr OpenProcess(
             UInt32 dwDesiredAccess,
