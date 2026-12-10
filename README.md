@@ -34,9 +34,9 @@ The patcher hot-patches memory, so **start it every time you want to use its fea
 
 ### Nvidia (see below for GSYNC):
 1. In Nvidia Control Panel, go to `Display -> Change resolution` and **set your monitor to its highest refresh rate**:
-   [![Make sure your monitor is set to the highest Refresh rate possible](https://user-images.githubusercontent.com/19159295/155911492-f6410e73-bcc9-457a-b2da-57f7625c3b68.PNG)](#)
+   [![Make sure your monitor is set to the highest Refresh rate possible](docs/nvidia-refresh-rate.png)](#)
 2. Go to `3D Settings -> Manage 3D settings -> Program Settings -> Elden Ring`, **set `Preferred refresh rate` to `Highest available` and `Vertical sync` to `Off`**:
-   [![Preferred refresh rate to Highest available, VSYNC to Off](https://user-images.githubusercontent.com/19159295/155911494-a50af476-5367-42b1-90f1-106aaa28f368.PNG)](#)
+   [![Preferred refresh rate to Highest available, VSYNC to Off](docs/nvidia-3d-settings.png)](#)
 3. Apply and close Nvidia Control Panel
 4. Start `Elden Ring FPS Unlocker and more` and start the game through one of the start buttons
 5. Set your new refresh rate limit, tick the checkbox and click `Patch game`
@@ -51,7 +51,7 @@ The patcher hot-patches memory, so **start it every time you want to use its fea
 ### GSYNC (Nvidia), in addition:
 1. Under `Program Settings -> Elden Ring`, set `Monitor Technology` to `G-SYNC` and keep `Preferred refresh rate` on `Highest available`
 2. You can leave `Vertical sync` on `Use the 3D application setting` to help remove frame time stutters ([see here](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/15/)):
-   [![GSYNC Settings](https://user-images.githubusercontent.com/19159295/155911496-5fda4bc9-1b8e-4f79-a76d-4a130d65fbe6.PNG)](#)
+   [![GSYNC Settings](docs/nvidia-gsync.png)](#)
 3. Use a frame rate limiter like [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download) set a few fps below your refresh rate (e.g. 138 on a 144 Hz monitor)
 4. Start the patcher, set your refresh rate limit, tick the checkbox and click `Patch game`
 
