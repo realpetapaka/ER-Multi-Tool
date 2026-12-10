@@ -136,15 +136,23 @@ namespace EldenRingFPSUnlockAndMore
             else
             {
                 long lpRip = _dataCaves[szCaveName].InstructionAddress + _dataCaves[szCaveName].PointerStyle.PointerSize();
-                cbPointer = _dataCaves[szCaveName].PointerStyle.PointerSize() == 4 ? BitConverter.GetBytes((int)(_dataCaves[szCaveName].CaveAddress - lpRip)) : BitConverter.GetBytes(_dataCaves[szCaveName].CaveAddress - lpRip);
+                cbPointer = _dataCaves[szCaveName].PointerStyle.PointerSize() == 4 ? BitConverter.GetBytes(CaveMath.RipRelative(_dataCaves[szCaveName].InstructionAddress, _dataCaves[szCaveName].CaveAddress)) : BitConverter.GetBytes(_dataCaves[szCaveName].CaveAddress - lpRip);
             }
 
-            // overwrite pointer with new data cave address
-            if (!WriteProcessMemory(_hProcess, _dataCaves[szCaveName].InstructionAddress, cbPointer, (ulong)cbPointer.Length, out IntPtr lpNumberOfBytesWritten) || lpNumberOfBytesWritten.ToInt32() != _dataCaves[szCaveName].PointerStyle.PointerSize())
+            // overwrite pointer with new data cave address; it sits in a read-only code cave, make it writable for the write
+            // (done before the cave is activated, nothing runs the cave yet)
+            IntPtr lpPointer = new IntPtr(_dataCaves[szCaveName].InstructionAddress);
+            UIntPtr dwPointerSize = new UIntPtr((uint)cbPointer.Length);
+            bool bUnprotected = VirtualProtectEx(_hProcess, lpPointer, dwPointerSize, MEMORYPROTECTION_EXECUTEREADWRITE, out uint flOldProtect);
+            bool bWritten = WriteProcessMemory(_hProcess, _dataCaves[szCaveName].InstructionAddress, cbPointer, (ulong)cbPointer.Length, out IntPtr lpNumberOfBytesWritten) && lpNumberOfBytesWritten.ToInt32() == _dataCaves[szCaveName].PointerStyle.PointerSize();
+            if (bUnprotected)
+                VirtualProtectEx(_hProcess, lpPointer, dwPointerSize, flOldProtect, out _);
+            if (!bWritten)
             {
                 MainWindow.LogToFile("Failed to overwrite target pointer in MemoryCaveGenerator()!");
                 return false;
             }
+            FlushInstructionCache(_hProcess, _dataCaves[szCaveName].InstructionAddress, new UIntPtr((uint)cbPointer.Length));
 
             _dataCaves[szCaveName].Active = true;
             return true;
@@ -165,6 +173,7 @@ namespace EldenRingFPSUnlockAndMore
                 MainWindow.LogToFile("Could not disable data cave in MemoryCaveGenerator()!");
                 return false;
             }
+            FlushInstructionCache(_hProcess, _dataCaves[szCaveName].InstructionAddress, new UIntPtr((uint)_dataCaves[szCaveName].OriginalInstruction.Length));
             _dataCaves[szCaveName].Active = false;
             return true;
         }
@@ -204,11 +213,43 @@ namespace EldenRingFPSUnlockAndMore
                 DeactivateCodeCaveByName(szCaveName);
                 _codeCaves.Remove(szCaveName);
             }
-            long caveAddress = CreateCodeCaveForInstruction(_hProcess, _lpBaseAddress, lpInstructionAddress, dwOverwriteLength, cbCodeInject, bCopyOverwrittenInstructions);
+            long caveAddress = CreateCodeCaveForInstruction(_hProcess, _lpBaseAddress, lpInstructionAddress, dwOverwriteLength, cbCodeInject, bCopyOverwrittenInstructions, out byte[] cbOriginalInstructionset);
             if (caveAddress < 0)
                 return false;
             _codeCaves.Add(szCaveName, new CodeCave(lpInstructionAddress, caveAddress, dwOverwriteLength));
+            _codeCaves[szCaveName].OriginalInstruction = cbOriginalInstructionset;
             return true;
+        }
+
+        /// <summary>
+        /// Takes over a code cave and its data cave that an earlier run of this tool created in the same process.
+        /// </summary>
+        /// <param name="szCodeCaveName">The unique name of the code cave.</param>
+        /// <param name="lpInstructionAddress">The address of the instruction that is (or was) overwritten with the jump.</param>
+        /// <param name="dwOverwriteLength">The length of the overwritten instructions.</param>
+        /// <param name="lpCaveAddress">The existing code cave.</param>
+        /// <param name="cbOriginalInstruction">The game's original instructions.</param>
+        /// <param name="active">True if the jump to the cave is currently in place.</param>
+        /// <param name="szDataCaveName">The unique name of the data cave.</param>
+        /// <param name="lpPointerAddress">The address of the pointer inside the code cave that points to the data cave.</param>
+        /// <param name="lpDataCaveAddress">The existing data cave.</param>
+        internal void AdoptCaves(string szCodeCaveName, long lpInstructionAddress, int dwOverwriteLength, long lpCaveAddress, byte[] cbOriginalInstruction, bool active,
+                                 string szDataCaveName, long lpPointerAddress, long lpDataCaveAddress)
+        {
+            _codeCaves[szCodeCaveName] = new CodeCave(lpInstructionAddress, lpCaveAddress, dwOverwriteLength) { Active = active };
+            _codeCaves[szCodeCaveName].OriginalInstruction = cbOriginalInstruction;
+            _dataCaves[szDataCaveName] = new DataCave(lpPointerAddress, lpDataCaveAddress, PointerStyle.dwRelative) { Active = true };
+        }
+
+        /// <summary>
+        /// Gets the game's original instructions of a code cave by name.
+        /// </summary>
+        /// <returns>The overwritten instructions, null if none found.</returns>
+        internal byte[] GetCodeCaveOriginalInstructionByName(string szCaveName)
+        {
+            if (!_codeCaves.ContainsKey(szCaveName))
+                return null;
+            return _codeCaves[szCaveName].OriginalInstruction;
         }
 
         /// <summary>
@@ -244,6 +285,7 @@ namespace EldenRingFPSUnlockAndMore
                 MainWindow.LogToFile("Could not disable code cave in MemoryCaveGenerator()!");
                 return false;
             }
+            FlushInstructionCache(_hProcess, _codeCaves[szCaveName].InstructionAddress, new UIntPtr((uint)_codeCaves[szCaveName].OriginalInstruction.Length));
             _codeCaves[szCaveName].Active = false;
             return true;
         }
@@ -309,7 +351,7 @@ namespace EldenRingFPSUnlockAndMore
             if (IntPtr.Size != 8)
                 throw new Exception("Only x64 is supported!");
 
-            long lpAllocationAddress = AllocateMemoryNearAddress(hProcess, lpBaseAddress, lpPointerAddress, cbDataInsert.Length, false, dwPointerLength);
+            long lpAllocationAddress = AllocateMemoryNearAddress(hProcess, lpBaseAddress, lpPointerAddress, cbDataInsert.Length, dwPointerLength);
             if (lpAllocationAddress < 1)
                 return -1;
 
@@ -335,8 +377,9 @@ namespace EldenRingFPSUnlockAndMore
         /// <param name="bCopyOverwrittenInstructions">If overwritten instructions should be copied to the end of the code cave.</param>
         /// <remarks>Uses a relative 5 bytes jump instruction, will fail if there is no free memory within signed integer range (4bytes) from lpInstructionAddress.</remarks>
         /// <returns>The address of the beginning of the code cave, -1 if operation failed.</returns>
-        private static long CreateCodeCaveForInstruction(IntPtr hProcess, long lpBaseAddress, long lpInstructionAddress, int dwOverwriteLength, byte[] cbCodeInject, bool bCopyOverwrittenInstructions = false)
+        private static long CreateCodeCaveForInstruction(IntPtr hProcess, long lpBaseAddress, long lpInstructionAddress, int dwOverwriteLength, byte[] cbCodeInject, bool bCopyOverwrittenInstructions, out byte[] cbOriginalInstructionset)
         {
+            cbOriginalInstructionset = null;
             if (IntPtr.Size != 8)
                 throw new Exception("Only x64 is supported!");
 
@@ -344,28 +387,27 @@ namespace EldenRingFPSUnlockAndMore
                 throw new Exception("dwOverwriteLength must be at least 5 bytes!");
 
             // read instructions to replace with jump
-            byte[] cbOriginalInstructionset = new byte[dwOverwriteLength];
-            if (!ReadProcessMemory(hProcess, lpInstructionAddress, cbOriginalInstructionset, (ulong)dwOverwriteLength, out IntPtr lpNumberOfBytesRead) || lpNumberOfBytesRead.ToInt32() != dwOverwriteLength)
+            byte[] cbOriginal = new byte[dwOverwriteLength];
+            if (!ReadProcessMemory(hProcess, lpInstructionAddress, cbOriginal, (ulong)dwOverwriteLength, out IntPtr lpNumberOfBytesRead) || lpNumberOfBytesRead.ToInt32() != dwOverwriteLength)
             {
                 MainWindow.LogToFile("Failed to read original instruction set in MemoryCaveGenerator()!");
                 return -1;
             }
+            cbOriginalInstructionset = cbOriginal;
 
-            long lpAllocationAddress = AllocateMemoryNearAddress(hProcess, lpBaseAddress, lpInstructionAddress, cbCodeInject.Length + dwOverwriteLength, true, 6);
+            // allocated read/write, made executable (and read-only) once it is filled
+            long lpAllocationAddress = AllocateMemoryNearAddress(hProcess, lpBaseAddress, lpInstructionAddress, cbCodeInject.Length + dwOverwriteLength + CaveMath.JMP_LENGTH, 6);
             if (lpAllocationAddress < 1)
                 return -1;
 
-            // calculate jump from cave to back to where we came from
-            uint lpRelativePointerFromCave = (uint)((lpInstructionAddress + dwOverwriteLength) - (lpAllocationAddress + cbCodeInject.Length + (bCopyOverwrittenInstructions ? dwOverwriteLength : 0))) - 5;
-
-            // generate jump instruction
-            byte[] cbJumpInstruction = new byte[] { 0xE9 }; // JMP relative to RIP
-            byte[] cbJumpFromCaveInstruction = cbJumpInstruction.Concat(BitConverter.GetBytes(lpRelativePointerFromCave)).ToArray();
+            // jump from the end of the cave back to the instruction after the overwritten ones
+            long lpJumpBackAddress = lpAllocationAddress + cbCodeInject.Length + (bCopyOverwrittenInstructions ? dwOverwriteLength : 0);
+            byte[] cbJumpFromCaveInstruction = CaveMath.JumpWithNops(lpJumpBackAddress, lpInstructionAddress + dwOverwriteLength, CaveMath.JMP_LENGTH);
 
             // generate instructions for cave
             byte[] cbCaveInstructions = cbCodeInject;
             if (bCopyOverwrittenInstructions)
-                cbCaveInstructions = cbCaveInstructions.Concat(cbOriginalInstructionset).ToArray();
+                cbCaveInstructions = cbCaveInstructions.Concat(cbOriginal).ToArray();
             cbCaveInstructions = cbCaveInstructions.Concat(cbJumpFromCaveInstruction).ToArray();
 
             // fill code cave with instructions
@@ -374,6 +416,12 @@ namespace EldenRingFPSUnlockAndMore
                 MainWindow.LogToFile("Failed to fill code cave in MemoryCaveGenerator()!");
                 return -1;
             }
+            if (!VirtualProtectEx(hProcess, new IntPtr(lpAllocationAddress), new UIntPtr((uint)cbCaveInstructions.Length), MEMORYPROTECTION_EXECUTEREAD, out _))
+            {
+                MainWindow.LogToFile("Failed to make code cave executable in MemoryCaveGenerator()!");
+                return -1;
+            }
+            FlushInstructionCache(hProcess, lpAllocationAddress, new UIntPtr((uint)cbCaveInstructions.Length));
 
             return lpAllocationAddress;
         }
@@ -397,19 +445,8 @@ namespace EldenRingFPSUnlockAndMore
                 return null;
             }
 
-            // calculate relative jump offset
-            uint lpRelativePointerToCave = (uint)(lpCaveAddress - lpInstructionAddress) - 5;
-
-            // generate jump instruction and fill rest with NOPs
-            byte[] cbJumpInstruction = new byte[] { 0xE9 }; // JMP relative to RIP
-            byte[] cbJumpToCaveInstruction = cbJumpInstruction.Concat(BitConverter.GetBytes(lpRelativePointerToCave)).ToArray();
-            if (dwOverwriteLength > 5)
-            {
-                byte[] cbOverwrite = new byte[dwOverwriteLength - 5];
-                for (int i = 0; i < cbOverwrite.Length; i++)
-                    cbOverwrite[i] = 0x90; // NOP
-                cbJumpToCaveInstruction = cbJumpToCaveInstruction.Concat(cbOverwrite).ToArray();
-            }
+            // jump to the cave, fill the rest with NOPs
+            byte[] cbJumpToCaveInstruction = CaveMath.JumpWithNops(lpInstructionAddress, lpCaveAddress, dwOverwriteLength);
 
             // write jump instruction to target address
             if (!WriteProcessMemory(hProcess, lpInstructionAddress, cbJumpToCaveInstruction, (ulong)cbJumpToCaveInstruction.Length, out IntPtr lpNumberOfBytesWritten) || lpNumberOfBytesWritten.ToInt32() != cbJumpToCaveInstruction.Length)
@@ -417,6 +454,7 @@ namespace EldenRingFPSUnlockAndMore
                 MainWindow.LogToFile("Failed to overwrite target instructions in MemoryCaveGenerator()!");
                 return null;
             }
+            FlushInstructionCache(hProcess, lpInstructionAddress, new UIntPtr((uint)cbJumpToCaveInstruction.Length));
 
             return cbOriginalInstructionset;
         }
@@ -428,10 +466,9 @@ namespace EldenRingFPSUnlockAndMore
         /// <param name="lpBaseAddress">The base address of the process.</param>
         /// <param name="lpInstructionAddress">The address of the instruction that should later access the allocated memory.</param>
         /// <param name="dwInsertLength">The length of the insert that should be placed in allocated memory.</param>
-        /// <param name="bExecuteAccess">A boolean to determine if allocated memory should be executable, default is true.</param>
         /// <param name="dwAccessInstructionLength">The length of the instruction that will jump or read from the allocated memory. Default assumes a 5 bytes JMP.</param>
         /// <returns>The address of the beginning of the memory allocated, -1 if operation failed.</returns>
-        private static long AllocateMemoryNearAddress(IntPtr hProcess, long lpBaseAddress, long lpInstructionAddress, int dwInsertLength, bool bExecuteAccess = true, int dwAccessInstructionLength = 6)
+        private static long AllocateMemoryNearAddress(IntPtr hProcess, long lpBaseAddress, long lpInstructionAddress, int dwInsertLength, int dwAccessInstructionLength = 6)
         {
             SYSTEM_INFO si = new SYSTEM_INFO();
             GetSystemInfo(out si);
@@ -457,7 +494,7 @@ namespace EldenRingFPSUnlockAndMore
 
                 if (mbi.State == MEM_FREE && mbi.RegionSize > (ulong)iMinimalCaveSize)
                 {
-                    lpAllocationAddress = VirtualAllocEx(hProcess, new IntPtr((long)mbi.BaseAddress), (uint)iMinimalCaveSize, ALLOCATIONTYPE_RESERVE | ALLOCATIONTYPE_COMMIT, bExecuteAccess ? MEMORYPROTECTION_EXECUTEREADWRITE : MEMORYPROTECTION_READWRITE);
+                    lpAllocationAddress = VirtualAllocEx(hProcess, new IntPtr((long)mbi.BaseAddress), (uint)iMinimalCaveSize, ALLOCATIONTYPE_RESERVE | ALLOCATIONTYPE_COMMIT, MEMORYPROTECTION_READWRITE);
                     if (lpAllocationAddress > 0)
                         break;
                 }
@@ -477,18 +514,10 @@ namespace EldenRingFPSUnlockAndMore
         private const uint ALLOCATIONTYPE_COMMIT = 0x1000;
         private const uint ALLOCATIONTYPE_RESERVE = 0x2000;
         private const uint MEMORYPROTECTION_READWRITE = 0x04;
+        private const uint MEMORYPROTECTION_EXECUTEREAD = 0x20;
         private const uint MEMORYPROTECTION_EXECUTEREADWRITE = 0x40;
         private const int MEMORY_BASIC_INFORMATION64_LENGTH = 48;
         private const int MEM_FREE = 0x10000;
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern IntPtr OpenProcess(
-            UInt32 dwDesiredAccess,
-            Boolean bInheritHandle,
-            UInt32 dwProcessId);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern Boolean CloseHandle(IntPtr hObject);
 
         [DllImport("kernel32.dll", SetLastError = false)]
         private static extern void GetSystemInfo(out SYSTEM_INFO lpSystemInfo);
@@ -549,6 +578,20 @@ namespace EldenRingFPSUnlockAndMore
             [In, Out] Byte[] lpBuffer,
             UInt64 dwSize,
             out IntPtr lpNumberOfBytesWritten);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool VirtualProtectEx(
+            IntPtr hProcess,
+            IntPtr lpAddress,
+            UIntPtr dwSize,
+            UInt32 flNewProtect,
+            out UInt32 lpflOldProtect);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool FlushInstructionCache(
+            IntPtr hProcess,
+            Int64 lpBaseAddress,
+            UIntPtr dwSize);
 
         #endregion
     }

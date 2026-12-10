@@ -4,180 +4,89 @@ using System.Diagnostics;
 namespace EldenRingFPSUnlockAndMore
 {
     /// <summary>
-    /// WHY OH WHY DON'T WE HAVE .NET 6 AS DEFAULT IN WINDOWS YET MICROSOFT???
-    /// I AM FORCED TO USE STUPID ASS .NET 4.8 HERE CAUSE WINDOWS DOESN'T INSTALL THE LATEST .NET 6 BY DEFAULT
-    /// https://github.com/uberhalit/PatternScanBench/blob/master/PatternScanBench/Implementations/PatternScanLazySIMD.cs
+    /// Reads a module of another process once and searches it for byte patterns.
     /// </summary>
-    internal class PatternScan : IDisposable
+    internal sealed class PatternScan : IDisposable
     {
-        private static long dwStart = 0;
-        private static byte[] bData;
+        private const int PAGE_SIZE = 0x1000;
+
+        private readonly long _start;
+        private byte[] _data;
 
         /// <summary>
-        /// Initialize PatternScanner and read all memory from process.
+        /// True if enough of the module could be read for a meaningful scan.
         /// </summary>
-        /// <param name="hProcess">Handle to the process in whose memory pattern will be searched for.</param>
-        /// <param name="pModule">Module which will be searched for the pattern.</param>
+        internal bool IsValid { get; }
+
+        /// <summary>
+        /// Start address of the scanned module.
+        /// </summary>
+        internal long ModuleBase => _start;
+
+        /// <summary>
+        /// Size of the scanned module in bytes.
+        /// </summary>
+        internal long ModuleSize { get; }
+
+        /// <summary>
+        /// Reads all memory of the module. Unreadable pages (guard or no-access pages) are left as zeros.
+        /// </summary>
+        /// <param name="hProcess">Handle to the process, needs read access.</param>
+        /// <param name="pModule">Module which will be searched.</param>
         internal PatternScan(IntPtr hProcess, ProcessModule pModule)
         {
-            if (IntPtr.Size == 4)
-                dwStart = (uint)pModule.BaseAddress;
-            else if (IntPtr.Size == 8)
-                dwStart = (long)pModule.BaseAddress;
-            int nSize = pModule.ModuleMemorySize;
-            bData = new byte[nSize];
+            _start = pModule.BaseAddress.ToInt64();
+            int size = pModule.ModuleMemorySize;
+            ModuleSize = size;
+            _data = new byte[size];
+            if (size <= 0)
+            {
+                MainWindow.LogToFile("PatternScan: module has no size!");
+                return;
+            }
 
-            if (!WinAPI.ReadProcessMemory(hProcess, dwStart, bData, (ulong)nSize, out IntPtr lpNumberOfBytesRead))
+            // fast path: the whole module in one read
+            if (WinAPI.ReadProcessMemory(hProcess, _start, _data, (ulong)size, out IntPtr read) && read.ToInt64() == size)
             {
-                MainWindow.LogToFile("Could not read memory in PatternScan()!");
+                IsValid = true;
                 return;
             }
-            if (lpNumberOfBytesRead.ToInt64() != nSize || bData == null || bData.Length == 0)
+
+            // a single unreadable page makes the read above fail, read page by page and skip those
+            Array.Clear(_data, 0, size);
+            byte[] page = new byte[PAGE_SIZE];
+            long readTotal = 0;
+            int unreadable = 0;
+            for (int offset = 0; offset < size; offset += PAGE_SIZE)
             {
-                MainWindow.LogToFile("ReadProcessMemory error in PatternScan()!");
-                return;
+                int length = Math.Min(PAGE_SIZE, size - offset);
+                if (WinAPI.ReadProcessMemory(hProcess, _start + offset, page, (ulong)length, out IntPtr pageRead) && pageRead.ToInt64() == length)
+                {
+                    Buffer.BlockCopy(page, 0, _data, offset, length);
+                    readTotal += length;
+                }
+                else
+                    unreadable++;
             }
+            MainWindow.LogToFile($"PatternScan: read {readTotal:N0} of {size:N0} bytes, {unreadable} unreadable pages.");
+            IsValid = readTotal >= size / 2;
         }
 
-        /// <summary>
-        /// Clean up all objects.
-        /// </summary>
         public void Dispose()
         {
-            bData = null;
-            GC.Collect();
+            _data = null;
         }
 
         /// <summary>
-        /// Returns address of pattern. Can match 0.
+        /// Returns the address of the first match of the pattern, '??' acts as wildcard.
         /// </summary>
-        /// <param name="cbMemory">The byte array to scan.</param>
-        /// <param name="szPattern">A string that determines the pattern, '??' acts as wildcard.</param>
         /// <returns>-1 if pattern is not found.</returns>
         internal long FindPattern(string szPattern)
         {
-            string[] saPattern = szPattern.Split(' ');
-            string szMask = "";
-            for (int i = 0; i < saPattern.Length; i++)
-            {
-                if (saPattern[i] == "??")
-                {
-                    szMask += "?";
-                    saPattern[i] = "0";
-                }
-                else szMask += "x";
-            }
-            byte[] cbPattern = new byte[saPattern.Length];
-            for (int i = 0; i < saPattern.Length; i++)
-                cbPattern[i] = Convert.ToByte(saPattern[i], 0x10);
-
-            if (cbPattern == null || cbPattern.Length == 0)
-                throw new ArgumentException("Pattern's length is zero!");
-            if (cbPattern.Length != szMask.Length)
-                throw new ArgumentException("Pattern's bytes and szMask must be of the same size!");
-
-            //if (Sse2.IsSupported && Bmi1.IsSupported && Vector.IsHardwareAccelerated)
-                //return FindPattern_SIMD(ref cbMemory, ref cbPattern, szMask);
-            //else
-            return FindPattern_Native(ref bData, ref cbPattern, szMask);
-        }
-
-        /// <summary>
-        /// Returns address of pattern using 'LazySIMD' implementation by uberhalit. Can match 0.
-        /// </summary>
-        /// <param name="cbMemory">The byte array to scan.</param>
-        /// <param name="cbPattern">The byte pattern to look for, wildcard positions are replaced by 0.</param>
-        /// <param name="szMask">A string that determines how pattern should be matched, 'x' is match, '?' acts as wildcard.</param>
-        /// <returns>-1 if pattern is not found.</returns>
-        //private static long FindPattern_SIMD(ref byte[] cbMemory, ref byte[] cbPattern, string szMask)
-        //{
-        //    ref byte pCxMemory = ref MemoryMarshal.GetArrayDataReference(cbMemory);
-        //    ref byte pCxPattern = ref MemoryMarshal.GetArrayDataReference(cbPattern);
-        //
-        //    ReadOnlySpan<ushort> matchTable = BuildMatchIndexes(szMask, szMask.Length);
-        //    int matchTableLength = matchTable.Length;
-        //    Vector128<byte>[] patternVectors = PadPatternToVector128(cbPattern);
-        //    ref Vector128<byte> pVec = ref patternVectors[0];
-        //    int vectorLength = patternVectors.Length;
-        //
-        //    Vector128<byte> firstByteVec = Vector128.Create(pCxPattern);
-        //    ref Vector128<byte> pFirstVec = ref firstByteVec;
-        //
-        //    int simdJump = 16 - 1;
-        //    int searchLength = cbMemory.Length - (16 > cbPattern.Length ? 16 : cbPattern.Length);
-        //    for (int position = 0; position < searchLength; position++, pCxMemory = ref Unsafe.Add(ref pCxMemory, 1))
-        //    {
-        //        int findFirstByte = Sse2.MoveMask(Sse2.CompareEqual(pFirstVec, Unsafe.As<byte, Vector128<byte>>(ref pCxMemory)));
-        //        if (findFirstByte == 0)
-        //        {
-        //            position += simdJump;
-        //            pCxMemory = ref Unsafe.Add(ref pCxMemory, simdJump);
-        //            continue;
-        //        }
-        //        int offset = BitOperations.TrailingZeroCount((uint)findFirstByte);
-        //
-        //        position += offset;
-        //        pCxMemory = ref Unsafe.Add(ref pCxMemory, offset);
-        //
-        //        int iMatchTableIndex = 0;
-        //        bool found = true;
-        //        for (int i = 0; i < vectorLength; i++)
-        //        {
-        //            int compareResult = Sse2.MoveMask(Sse2.CompareEqual(Unsafe.Add(ref pVec, i), Unsafe.As<byte, Vector128<byte>>(ref Unsafe.Add(ref pCxMemory, 1 + (i * 16)))));
-        //
-        //            for (; iMatchTableIndex < matchTableLength; iMatchTableIndex++)
-        //            {
-        //                int matchIndex = matchTable[iMatchTableIndex];
-        //                if (i > 0) matchIndex -= i * 16;
-        //                if (matchIndex >= 16)
-        //                    break;
-        //                if (((compareResult >> matchIndex) & 1) == 1)
-        //                    continue;
-        //                found = false;
-        //                break;
-        //            }
-        //
-        //            if (!found)
-        //                break;
-        //        }
-        //
-        //        if (found)
-        //            return dwStart + position;
-        //    }
-        //
-        //    return -1;
-        //} 
-
-        /// <summary>
-        /// Returns address of pattern using ASS-SLOW (thx microsoft) 'NaiveFor' implementation. Can match 0.
-        /// </summary>
-        /// <param name="cbMemory">The byte array to scan.</param>
-        /// <param name="cbPattern">The byte pattern to look for, wildcard positions are replaced by 0.</param>
-        /// <param name="szMask">A string that determines how pattern should be matched, 'x' is match, '?' acts as wildcard.</param>
-        /// <returns>-1 if pattern is not found.</returns>
-        private static long FindPattern_Native(ref byte[] cbMemory, ref byte[] cbPattern, string szMask)
-        {
-            long ix;
-            int iy;
-            bool bFound = false;
-            int dataLength = cbMemory.Length - cbPattern.Length;
-
-            for (ix = 0; ix < dataLength; ix++)
-            {
-                bFound = true;
-                for (iy = cbPattern.Length - 1; iy > -1; iy--)
-                {
-                    if (szMask[iy] != 'x' || cbPattern[iy] == cbMemory[ix + iy])
-                        continue;
-                    bFound = false;
-                    break;
-                }
-
-                if (bFound)
-                    return dwStart + ix;
-            }
-
-            return -1;
+            if (_data == null)
+                throw new ObjectDisposedException(nameof(PatternScan));
+            long index = PatternMatcher.IndexOf(_data, szPattern);
+            return index < 0 ? -1 : _start + index;
         }
     }
 }

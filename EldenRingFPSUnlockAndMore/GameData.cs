@@ -4,9 +4,13 @@ namespace EldenRingFPSUnlockAndMore
 {
     internal class GameData
     {
-        internal const string PROCESS_TITLE = "Elden Ring";
         internal const string PROCESS_DESCRIPTION = "elden";
-        internal static readonly string[] PROCESS_EXE_VERSION_SUPPORTED = new string[]
+
+        /// <summary>
+        /// eldenring.exe file versions the patterns below were made and tested with. Other versions get a warning,
+        /// features that aren't found are disabled. See TESTING.md for testing a new game version.
+        /// </summary>
+        internal static readonly string[] TESTED_EXE_VERSIONS = new string[]
         {
             "1.2.0.0",
             "1.2.1.0"
@@ -22,15 +26,17 @@ namespace EldenRingFPSUnlockAndMore
 
             00007FF6AEA0EF5F (Version 1.2.0.0)
          */
-        internal const string PATTERN_FRAMELOCK = "C7 ?? ?? ?? 88 88 3C EB"; // first byte can can be 88/90 instead of 89 due to precision loss on floating point numbers
-        internal const int PATTERN_FRAMELOCK_OFFSET = 3; // offset to byte array from found position
+        internal const string PATTERN_FRAMELOCK = "C7 ?? ?? ?? 88 88 3C EB"; // first float byte can be 88/90 instead of 89 due to precision loss on floating point numbers
+        internal const int PATTERN_FRAMELOCK_MOV_OFFSET = 0; // offset to the mov instruction from found position
+        internal const int PATTERN_FRAMELOCK_OFFSET = 3; // offset to the float from found position
+        // loose fallback, a match is only used if the mov's immediate really is 1/60 s (see MainWindow.FindFrameTick)
         internal const string PATTERN_FRAMELOCK_FUZZY = "89 73 ?? C7 ?? ?? ?? ?? ?? ?? EB ?? 89 73";
+        internal const int PATTERN_FRAMELOCK_MOV_OFFSET_FUZZY = 3;
         internal const int PATTERN_FRAMELOCK_OFFSET_FUZZY = 6;
 
 
         /**
-            HARDCODED limit to 60 Hz monitor refresh rate on every resolution change. FromSoft doesn't even bother with reading the user defined Hz from driver.
-            This is not just lazy, but anti-consumer as they did aknowledge user-defined Hz override in Sekiro, but not anymore in ER. Fuck you FromSoft.
+            The game forces a 60 Hz monitor refresh rate on every resolution change instead of reading the refresh rate set in the driver.
             00007FF7A30CAB25 | EB 0E                      | jmp eldenring.7FF7A30CAB35                                     |
             00007FF7A30CAB27 | C745 EF 3C000000           | mov dword ptr ss:[rbp-11],3C                                   | forces monitor to 60 (0x3C) Hz
             00007FF7A30CAB2E | C745 F3 01000000           | mov dword ptr ss:[rbp-D],1                                     | 1 indicates a hertz change
@@ -49,6 +55,7 @@ namespace EldenRingFPSUnlockAndMore
         /**
             DATA SECTION. All resolutions are listed in memory as <int>width1 <int>height1 <int>width2 <int>height2 ...
             Overwrite an unused one with desired new one. Some glitches, 1920x1080 and 1280x720 works best.
+            TODO: widescreen support is untested on current game versions, see TESTING.md.
          */
         internal const string PATTERN_RESOLUTION_DEFAULT = "80 07 00 00 38 04 00 00 00 08 00 00 80 04 00 00"; // 1920x1080
         internal const string PATTERN_RESOLUTION_DEFAULT_720 = "00 05 00 00 D0 02 00 00 A0 05 00 00 2A 03 00 00"; // 1280x720
