@@ -89,6 +89,7 @@ namespace EldenRingFPSUnlockAndMore
             Attached,        // opened the game, ready to read it
             AlreadyAttached, // already attached to this game process
             Cancelled,       // the user cancelled, do nothing
+            NotReady,        // game is starting / not responding yet, retry later
             Failed           // something went wrong, already reported
         }
 
@@ -220,11 +221,16 @@ namespace EldenRingFPSUnlockAndMore
                 if (_startup || _busy || _bgwScanGame.IsBusy)
                     return;
                 _busy = true;
+                // the start buttons would silently do nothing while the check runs
+                bStart.IsEnabled = false;
+                bStartSeamless.IsEnabled = false;
                 try
                 {
                     GameCheckResult result = await CheckGame(false, true);
                     if (result == GameCheckResult.Attached)
                         StartReadingGame();
+                    else if (result == GameCheckResult.NotReady)
+                        UpdateStatus("game not ready, retrying...", Brushes.White); // transient, keep checking this process
                     else if (result == GameCheckResult.Failed)
                     {
                         // don't retry (and show the same error) every 2 seconds, the start buttons still work
@@ -236,10 +242,13 @@ namespace EldenRingFPSUnlockAndMore
                 catch (Exception ex)
                 {
                     LogToFile($"Game check failed: {ex}");
+                    _startup = false; // SafeStartGame may have thrown, don't leave the timer blocked
                 }
                 finally
                 {
                     _busy = false;
+                    bStart.IsEnabled = true;
+                    bStartSeamless.IsEnabled = true;
                 }
             });
             _dispatcherTimerGameCheck.Interval = new TimeSpan(0, 0, 0, 0, 2000);
@@ -334,7 +343,23 @@ namespace EldenRingFPSUnlockAndMore
 
             // a game started through Seamless Co-op (ersc.dll loaded) runs without EAC, no restart needed
             bool seamlessLoaded = IsSeamlessLoaded(game);
-            bool appIdExists = File.Exists(Path.Combine(Path.GetDirectoryName(game.MainModule.FileName), "steam_appid.txt"));
+            string gameDir;
+            try
+            {
+                gameDir = Path.GetDirectoryName(game.MainModule.FileName);
+            }
+            catch (Win32Exception ex)
+            {
+                // module list isn't available yet while the process initializes
+                LogToFile($"Game main module unavailable: {ex.Message}");
+                return GameCheckResult.NotReady;
+            }
+            catch (InvalidOperationException ex)
+            {
+                LogToFile($"Game main module unavailable: {ex.Message}");
+                return GameCheckResult.NotReady;
+            }
+            bool appIdExists = File.Exists(Path.Combine(gameDir, "steam_appid.txt"));
 
             // Seamless Co-op was requested but the game runs vanilla offline
             bool wrongMode = seamless && !seamlessLoaded && !eacRunning && appIdExists;
@@ -356,7 +381,7 @@ namespace EldenRingFPSUnlockAndMore
                     {
                         if (!fromTimer)
                             _ignoredPid = -1;
-                        string filePath = Path.GetDirectoryName(game.MainModule.FileName);
+                        string filePath = gameDir;
                         foreach (Process proc in procList)
                         {
                             try
@@ -392,7 +417,9 @@ namespace EldenRingFPSUnlockAndMore
                         ResetGame();
                         if (!await SafeStartGame(filePath, seamless))
                             return GameCheckResult.Failed;
-                        return await OpenGame() ? GameCheckResult.Attached : GameCheckResult.Failed;
+                        // don't attach right away: the window may not be up yet, and a Failed result would ignore the
+                        // new pid; NotReady lets the timer (started by ResetGame) retry and attach once the game is up
+                        return GameCheckResult.NotReady;
                     }
                     default: // Cancel or closed: leave this process alone
                         _ignoredPid = game.Id;
@@ -425,7 +452,7 @@ namespace EldenRingFPSUnlockAndMore
             game.Refresh();
             if (game.Responding && !game.HasExited)
                 return await OpenGame() ? GameCheckResult.Attached : GameCheckResult.Failed;
-            return GameCheckResult.Failed;
+            return GameCheckResult.NotReady; // still not responding (loading), try again later
         }
 
         /// <summary>
@@ -433,7 +460,7 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         /// <param name="path">Optional game folder.</param>
         /// <param name="seamless">Start through Seamless Co-op's ersc_launcher.exe instead of the vanilla executable.</param>
-        /// <returns>True if the game came up.</returns>
+        /// <returns>True if the game was started (Seamless: came up with Seamless Co-op loaded), false if starting failed.</returns>
         private async Task<bool> SafeStartGame(string path = null, bool seamless = false)
         {
             _startup = true;
@@ -589,10 +616,13 @@ namespace EldenRingFPSUnlockAndMore
                 return false;
             }
             bool started = await WaitForProgram(Properties.Settings.Default.GameName, 10000);
+            if (!started)
+                LogToFile("game didn't appear within 10s, still waiting");
             await Task.Delay(4000);
             procGameStarter.Close();
             _startup = false;
-            return started;
+            // the starter launched, a slow game start is not a failure: the timer attaches once it is up
+            return true;
         }
 
         /// <summary>
@@ -855,6 +885,8 @@ namespace EldenRingFPSUnlockAndMore
             bPatch.IsEnabled = true;
             _running = true;
             bool patched = PatchGame();
+            if (!_running)
+                return; // the game exited while reading, ResetGame already set the status
             if (missing.Count > 0)
             {
                 UpdateStatus($"{(patched ? "game patched" : "ready")}, {missing.Count} not found (hover)", Brushes.Orange);
@@ -1566,7 +1598,18 @@ namespace EldenRingFPSUnlockAndMore
                         _ignoredPid = -1;
                         await SafeStartGame(null, seamless); // the timer attaches once the game is up
                         break;
-                    // Cancelled / Failed: nothing to do (Cancel used to start the game anyway)
+                    case GameCheckResult.NotReady:
+                        UpdateStatus("waiting for game...", Brushes.White);
+                        break;
+                    case GameCheckResult.Failed:
+                    {
+                        // already reported, don't let the timer retry (and show the same error) right away
+                        Process failed = Process.GetProcessesByName(Properties.Settings.Default.GameName).FirstOrDefault();
+                        if (failed != null)
+                            _ignoredPid = failed.Id;
+                        break;
+                    }
+                    // Cancelled: nothing to do (Cancel used to start the game anyway)
                 }
             }
             catch (Exception ex)
