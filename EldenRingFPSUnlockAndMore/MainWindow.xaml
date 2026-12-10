@@ -46,6 +46,8 @@
                 </Expander>
                 <Button x:Name="bStart" Margin="0,7,0,0" Width="300" Height="30" FontSize="14 px" IsEnabled="False" Content="Start game without EAC" BorderThickness="1" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" 
                     Focusable="False" TabIndex="20" IsTabStop="False" Click="bStart_Click" />
+                <Button x:Name="bStartSeamless" Margin="0,7,0,0" Width="300" Height="30" FontSize="14 px" IsEnabled="False" Content="Start game with Seamless Co-op" BorderThickness="1" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" 
+                    Focusable="False" TabIndex="20" IsTabStop="False" Click="bStartSeamless_Click" />
                 <Button x:Name="bPatch" Margin="0,7,0,0" Width="300" Height="30" FontSize="14 px" IsEnabled="False" Content="Patch game" BorderThickness="1" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" 
                     Focusable="False" TabIndex="20" IsTabStop="False" Click="bPatch_Click" />
                 <TextBox x:Name="tbStatus" Margin="0,5,0,0" Width="300" Height="25" FontSize="14 px" FontWeight="Bold" Text="starting up..." TextAlignment="Center" TextWrapping="NoWrap" IsEnabled="False" />

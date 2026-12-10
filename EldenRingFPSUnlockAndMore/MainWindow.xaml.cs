@@ -45,6 +45,9 @@ namespace EldenRingFPSUnlockAndMore
         internal const string _DATACAVE_FOV_MULTIPLIER = "dfovMultiplier";
         internal const string _CODECAVE_FOV_MULTIPLIER = "cfovMultiplier";
 
+        internal const string _SEAMLESS_LAUNCHER = "ersc_launcher.exe";
+        internal const string _SEAMLESS_DLL = "ersc.dll";
+
         /// <summary>
         /// Path to logs file.
         /// </summary>
@@ -112,6 +115,7 @@ namespace EldenRingFPSUnlockAndMore
 
             ResetGame();
             bStart.IsEnabled = true;
+            bStartSeamless.IsEnabled = true;
         }
 
         /// <summary>
@@ -142,7 +146,8 @@ namespace EldenRingFPSUnlockAndMore
         /// Check if game is running, if not start game.
         /// </summary>
         /// <returns>True if the game is responding and running.<returns>
-        private async Task<bool> CheckGame()
+        /// <param name="seamless">If a restart is chosen, restart through Seamless Co-op instead of vanilla.</param>
+        private async Task<bool> CheckGame(bool seamless = false)
         {
             // check for game
             var procList = Process.GetProcessesByName(Properties.Settings.Default.GameName);
@@ -179,7 +184,10 @@ namespace EldenRingFPSUnlockAndMore
                 }
             }
                 
-            if (eacRunning || !File.Exists(Path.Combine(Path.GetDirectoryName(procList[0].MainModule.FileName), "steam_appid.txt")))
+            // a game started through Seamless Co-op (ersc.dll loaded) runs without EAC, no restart needed
+            bool seamlessLoaded = IsSeamlessLoaded(procList[0]);
+
+            if (eacRunning || (!seamlessLoaded && !File.Exists(Path.Combine(Path.GetDirectoryName(procList[0].MainModule.FileName), "steam_appid.txt"))))
             {
                 // if not prompt the user
                 MessageBoxResult result = MessageBox.Show("Game is already running!\n\n" +
@@ -203,7 +211,7 @@ namespace EldenRingFPSUnlockAndMore
                         if (sc != null && sc.Status != ServiceControllerStatus.Stopped && sc.Status != ServiceControllerStatus.StopPending)
                             sc.Stop();
                         await Task.Delay(2500);
-                        await SafeStartGame(filePath);
+                        await SafeStartGame(filePath, seamless);
                         return await OpenGame();
                     }
                 }
@@ -232,7 +240,9 @@ namespace EldenRingFPSUnlockAndMore
         /// <summary>
         /// Starts the game (and steam) in offline mode without EAC.
         /// </summary>
-        private async Task SafeStartGame(string path = null)
+        /// <param name="path">Optional game folder.</param>
+        /// <param name="seamless">Start through Seamless Co-op's ersc_launcher.exe instead of the vanilla executable.</param>
+        private async Task SafeStartGame(string path = null, bool seamless = false)
         {
             _startup = true;
             UpdateStatus("starting game...", Brushes.Orange);
@@ -265,6 +275,15 @@ namespace EldenRingFPSUnlockAndMore
             Properties.Settings.Default.GamePath = gameExePath;
             gamePath = Path.GetDirectoryName(gameExePath);
 
+            // make sure Seamless Co-op is installed before touching anything
+            if (seamless && (!File.Exists(Path.Combine(gamePath, _SEAMLESS_LAUNCHER)) || !File.Exists(Path.Combine(gamePath, "SeamlessCoop", _SEAMLESS_DLL))))
+            {
+                MessageBox.Show($"Seamless Co-op not found in:\n{gamePath}\n\nExpected {_SEAMLESS_LAUNCHER} and SeamlessCoop\\{_SEAMLESS_DLL}.", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                UpdateStatus("Seamless Co-op not found...", Brushes.Red);
+                _startup = false;
+                return;
+            }
+
             // create steam_appid
             try
             {
@@ -296,6 +315,33 @@ namespace EldenRingFPSUnlockAndMore
                     await WaitForProgram("steam", 6000);
                     await Task.Delay(4000);
                 }
+            }
+
+            // start the game through Seamless Co-op
+            if (seamless)
+            {
+                UpdateStatus("starting Seamless Co-op...", Brushes.Orange);
+                Process procSeamless = new Process
+                {
+                    StartInfo = new ProcessStartInfo
+                    {
+                        FileName = Path.Combine(gamePath, _SEAMLESS_LAUNCHER),
+                        WorkingDirectory = gamePath,
+                        UseShellExecute = true
+                    }
+                };
+                procSeamless.Start();
+                bool seamlessUp = await WaitForSeamlessGame(90000);
+                procSeamless.Close();
+                if (!seamlessUp)
+                {
+                    UpdateStatus("Seamless Co-op didn't start...", Brushes.Red);
+                    LogToFile("Seamless Co-op: game with ersc.dll didn't appear within 90s");
+                }
+                else
+                    await Task.Delay(4000);
+                _startup = false;
+                return;
             }
 
             // start the game
@@ -954,6 +1000,52 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// Checks if Seamless Co-op's ersc.dll is loaded into a process.
+        /// </summary>
+        /// <param name="proc">The game process.</param>
+        /// <returns>True if ersc.dll is loaded.</returns>
+        private static bool IsSeamlessLoaded(Process proc)
+        {
+            try
+            {
+                proc.Refresh();
+                foreach (ProcessModule module in proc.Modules)
+                {
+                    if (string.Equals(module.ModuleName, _SEAMLESS_DLL, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            catch { } // module list can be unavailable while the process initializes
+            return false;
+        }
+
+        /// <summary>
+        /// Waits until the game runs with Seamless Co-op loaded and has a window.
+        /// </summary>
+        /// <param name="timeout">The maximum amount of time in milliseconds to wait for.</param>
+        /// <returns>True if the game showed up with Seamless Co-op before timeout passed.</returns>
+        private async Task<bool> WaitForSeamlessGame(int timeout = 90000)
+        {
+            int timePassed = 0;
+            while (timePassed <= timeout)
+            {
+                foreach (Process proc in Process.GetProcessesByName(Properties.Settings.Default.GameName))
+                {
+                    try
+                    {
+                        proc.Refresh();
+                        if (!proc.HasExited && proc.MainWindowHandle != IntPtr.Zero && IsSeamlessLoaded(proc))
+                            return true;
+                    }
+                    catch { }
+                }
+                await Task.Delay(500);
+                timePassed += 500;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Gets DPI-clean resolution of the primary screen. 
         /// </summary>
         /// <returns></returns>
@@ -1131,6 +1223,7 @@ namespace EldenRingFPSUnlockAndMore
         private async void bStart_Click(object sender, RoutedEventArgs e)
         {
             bStart.IsEnabled = false;
+            bStartSeamless.IsEnabled = false;
             bool res = await CheckGame();
             if (!res)
             {
@@ -1138,6 +1231,21 @@ namespace EldenRingFPSUnlockAndMore
                 await SafeStartGame();
             }
             bStart.IsEnabled = true;
+            bStartSeamless.IsEnabled = true;
+        }
+
+        private async void bStartSeamless_Click(object sender, RoutedEventArgs e)
+        {
+            bStart.IsEnabled = false;
+            bStartSeamless.IsEnabled = false;
+            bool res = await CheckGame(true);
+            if (!res)
+            {
+                ResetGame();
+                await SafeStartGame(null, true);
+            }
+            bStart.IsEnabled = true;
+            bStartSeamless.IsEnabled = true;
         }
 
         private void BFov0_Click(object sender, RoutedEventArgs e)
