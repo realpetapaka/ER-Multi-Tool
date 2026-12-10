@@ -82,8 +82,6 @@
                             <TextBlock.Inlines>
                                 <Run FontWeight="Bold" Foreground="{DynamicResource Theme.WarningText}">DON'T RUN THIS IN ONLINE MODE OR WITH EAC!</Run>
                                 <Run FontWeight="Bold" Foreground="{DynamicResource Theme.InfoText}">This patcher does not modify game files, you have to start it every time.</Run>
-                                <Run FontWeight="Bold">You can use fullscreen or borderless windowed mode for frame rate unlock.</Run>
-                                <Run FontWeight="Bold">Widescreen support adds your monitors native resolution to the game options.</Run>
                             </TextBlock.Inlines>
                         </TextBlock>
                         <DockPanel Margin="2,6,2,0" LastChildFill="False">

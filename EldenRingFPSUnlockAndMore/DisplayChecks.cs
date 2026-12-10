@@ -121,12 +121,6 @@ namespace EldenRingFPSUnlockAndMore
         private const uint ID_DRS_GetSetting = 0x73BF8338;
         private const uint ID_DRS_DestroySession = 0xDAD9CFF8;
 
-        private const uint VSYNCMODE_ID = 0x00A879CF;
-        private const uint VSYNCMODE_PASSIVE = 0x60925292;
-        private const uint VSYNCMODE_FORCEOFF = 0x08416747;
-        private const uint VSYNCMODE_FORCEON = 0x47814940;
-        private const uint VSYNCMODE_VIRTUAL = 0x18888888;
-
         private const uint REFRESH_RATE_OVERRIDE_ID = 0x0064B541;
         private const uint REFRESH_RATE_OVERRIDE_APPLICATION_CONTROLLED = 0x0;
         private const uint REFRESH_RATE_OVERRIDE_HIGHEST_AVAILABLE = 0x1;
@@ -161,7 +155,7 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
-        /// Reads Vertical sync and Preferred refresh rate from the game's NVIDIA profile (falling back to the global profile).
+        /// Reads Preferred refresh rate from the game's NVIDIA profile (falling back to the global profile).
         /// </summary>
         private static IEnumerable<CheckResult> CheckNvidia(string gameExeName)
         {
@@ -227,9 +221,8 @@ namespace EldenRingFPSUnlockAndMore
                     return null;
                 }
 
-                uint vsync = ReadSetting(VSYNCMODE_ID) ?? VSYNCMODE_PASSIVE;
                 uint refresh = ReadSetting(REFRESH_RATE_OVERRIDE_ID) ?? REFRESH_RATE_OVERRIDE_APPLICATION_CONTROLLED;
-                return new[] { VsyncResult(vsync), RefreshResult(refresh) };
+                return new[] { RefreshResult(refresh) };
             }
             finally
             {
@@ -244,23 +237,6 @@ namespace EldenRingFPSUnlockAndMore
         private static CheckResult NoNvidiaResult()
         {
             return new CheckResult(CheckStatus.Info, "No NVIDIA driver found. On AMD, set 'Wait for Vertical Refresh' to Enhanced Sync, Fast Sync or Always Off in Radeon Settings.");
-        }
-
-        private static CheckResult VsyncResult(uint value)
-        {
-            switch (value)
-            {
-                case VSYNCMODE_FORCEOFF:
-                    return new CheckResult(CheckStatus.Ok, "NVIDIA Vertical sync: Off.");
-                case VSYNCMODE_VIRTUAL:
-                    return new CheckResult(CheckStatus.Ok, "NVIDIA Vertical sync: Fast.");
-                case VSYNCMODE_PASSIVE:
-                    return new CheckResult(CheckStatus.Warn, "NVIDIA Vertical sync: Use the 3D application setting. Set it to Off in NVIDIA Control Panel, unless you use G-SYNC.");
-                case VSYNCMODE_FORCEON:
-                    return new CheckResult(CheckStatus.Fix, "NVIDIA Vertical sync: On. Set it to Off in NVIDIA Control Panel, unless you use G-SYNC.");
-                default:
-                    return new CheckResult(CheckStatus.Warn, "NVIDIA Vertical sync: not Off. Set it to Off in NVIDIA Control Panel, unless you use G-SYNC.");
-            }
         }
 
         private static CheckResult RefreshResult(uint value)
