@@ -89,10 +89,10 @@ namespace EldenRingFPSUnlockAndMore
         private int _noRestartPid = -1;
 
         /// <summary>
-        /// Process id and number of NotReady results in a row of the automatic check, to give up on a hung game.
+        /// Process id and time since the automatic check gets NotReady for it, to give up on a hung game.
         /// </summary>
         private int _notReadyPid = -1;
-        private int _notReadyCount = 0;
+        private DateTime _notReadySince = DateTime.MinValue;
 
         /// <summary>
         /// When we last restarted the game ourselves, the new process isn't offered a restart for a while.
@@ -251,35 +251,34 @@ namespace EldenRingFPSUnlockAndMore
                     if (result == GameCheckResult.Attached)
                     {
                         _notReadyPid = -1;
-                        _notReadyCount = 0;
+                        _notReadySince = DateTime.MinValue;
                         _restartedAt = DateTime.MinValue;
                         StartReadingGame();
                     }
                     else if (result == GameCheckResult.NotRunning)
                     {
                         _notReadyPid = -1;
-                        _notReadyCount = 0;
+                        _notReadySince = DateTime.MinValue;
+                        _restartedAt = DateTime.MinValue; // the game we restarted is gone, a new one may be offered a restart
                         // a start that never brought the game up would leave "starting..." forever, errors stay visible
                         if (_lastStatusText == "starting game..." || _lastStatusText == "starting Seamless Co-op...")
                             UpdateStatus("waiting for game...", Brushes.White);
                     }
                     else if (result == GameCheckResult.NotReady)
                     {
-                        // a hung game would be checked (~12 s each) forever, give up after a few tries in a row
+                        // a hung game would be checked forever, give up after it stayed not ready for a few minutes
                         Process current = Process.GetProcessesByName(Properties.Settings.Default.GameName).FirstOrDefault();
                         int currentPid = current != null ? current.Id : -1;
-                        if (currentPid == _notReadyPid)
-                            _notReadyCount++;
-                        else
+                        if (currentPid != _notReadyPid)
                         {
                             _notReadyPid = currentPid;
-                            _notReadyCount = 1;
+                            _notReadySince = DateTime.Now;
                         }
-                        if (_notReadyCount >= 6)
+                        if ((DateTime.Now - _notReadySince).TotalMinutes >= 3)
                         {
                             _ignoredPid = currentPid;
                             _notReadyPid = -1;
-                            _notReadyCount = 0;
+                            _notReadySince = DateTime.MinValue;
                             UpdateStatus("game not responding, use a start button...", Brushes.Red);
                         }
                         else
@@ -536,6 +535,9 @@ namespace EldenRingFPSUnlockAndMore
                 return GameCheckResult.NotRunning;
             }
             game.Refresh();
+            // Responding is also true before the game has a window, reading it then fails
+            if (game.MainWindowHandle == IntPtr.Zero)
+                return GameCheckResult.NotReady; // game still starting, try again later
             if (game.Responding && !game.HasExited)
                 return await OpenGame() ? GameCheckResult.Attached : GameCheckResult.Failed;
             return GameCheckResult.NotReady; // still not responding (loading), try again later
@@ -1687,7 +1689,8 @@ namespace EldenRingFPSUnlockAndMore
                     case GameCheckResult.NotRunning:
                         ResetGame();
                         _ignoredPid = -1;
-                        await SafeStartGame(null, seamless); // the timer attaches once the game is up
+                        if (await SafeStartGame(null, seamless)) // the timer attaches once the game is up
+                            _restartedAt = DateTime.Now; // EAC may not have stopped yet, don't offer a restart of the new process
                         break;
                     case GameCheckResult.NotReady:
                         UpdateStatus("waiting for game...", Brushes.White);
