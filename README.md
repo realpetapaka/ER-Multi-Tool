@@ -23,7 +23,7 @@ This build: download the latest artifact from the Actions tab.
   * disable losing Runes on death
 * launch the game through Seamless Co-op (this build)
 * dark mode: Follow Windows, Dark or Light (this build)
-* display check for refresh rate and NVIDIA VSync / preferred refresh rate settings (this build)
+* display check for refresh rate and NVIDIA preferred refresh rate (this build)
 
 ## Preview
 [![Elden Ring FPS Unlocker and more](https://user-images.githubusercontent.com/19159295/156041448-ba5e08df-bb5e-4ac7-a8f0-772d8f039f76.png)](#)
