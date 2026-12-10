@@ -19,6 +19,8 @@
     <SolidColorBrush x:Key="Theme.Link" Color="#FF6CB4FF" />
     <SolidColorBrush x:Key="Theme.LinkHover" Color="#FF9CCBFF" />
     <SolidColorBrush x:Key="Theme.WarningText" Color="#FFFF6B6B" />
+    <SolidColorBrush x:Key="Theme.CheckOk" Color="#FF6CCB5F" />
+    <SolidColorBrush x:Key="Theme.CheckWarn" Color="#FFFFB454" />
     <SolidColorBrush x:Key="Theme.InfoText" Color="#FF6CB4FF" />
     <SolidColorBrush x:Key="Theme.ToolTipBackground" Color="#FF2B2B2B" />
 

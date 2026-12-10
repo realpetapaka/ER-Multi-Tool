@@ -8,6 +8,31 @@
         mc:Ignorable="d"
         Title="Elden Ring FPS Unlocker and more (Seamless)" Foreground="{DynamicResource Theme.Foreground}" Width="Auto" Height="Auto" SizeToContent="WidthAndHeight" ResizeMode="CanMinimize" Loaded="Window_Loaded" Closing="Window_Closing" >
     
+    <Window.Resources>
+        <Style x:Key="IconButton" TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#33808080" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#55808080" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid x:Name="gMainGrid" Background="{DynamicResource Theme.WindowBackground}">
         <DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="10,10,10,0" Width="300" Height="Auto">
@@ -52,25 +77,43 @@
                     Focusable="False" TabIndex="20" IsTabStop="False" Click="bPatch_Click" />
                 <TextBox x:Name="tbStatus" Margin="0,5,0,0" Width="300" Height="25" FontSize="14 px" FontWeight="Bold" Text="starting up..." TextAlignment="Center" TextWrapping="NoWrap" IsEnabled="False" />
                 <Expander x:Name="exGuide" Margin="0,8,0,0" Height="Auto" FontSize="14 px" Header="ReadMe" IsExpanded="True" TabIndex="22">
-                    <TextBlock Margin="2,6,2,0" FontSize="11 px" TextWrapping="WrapWithOverflow" IsEnabled="False">
-                        <TextBlock.Inlines>
-                            <Run FontWeight="Bold" Foreground="{DynamicResource Theme.WarningText}">DON'T RUN THIS IN ONLINE MODE OR WITH EAC!</Run>
-                            <Run FontWeight="Bold" Foreground="{DynamicResource Theme.InfoText}">This patcher does not modify game files, you have to start it every time.</Run>
-                            <Run FontWeight="Bold">You can use fullscreen or borderless windowed mode for frame rate unlock. However</Run>
-                            <Run FontWeight="Bold" Foreground="{DynamicResource Theme.WarningText}">if your monitor doesn't support GSYNC/FreeSync you'll have to force disable VSYNC</Run>
-                            <Run FontWeight="Bold">with Nvidia Control panel or AMD Radeon Settings.</Run>
-                            <Run FontWeight="Bold">Widescreen support adds your monitors native resolution to the game options.</Run>
-                        </TextBlock.Inlines>
-                    </TextBlock>
+                    <StackPanel>
+                        <TextBlock Margin="2,6,2,0" FontSize="11 px" TextWrapping="WrapWithOverflow" IsEnabled="False">
+                            <TextBlock.Inlines>
+                                <Run FontWeight="Bold" Foreground="{DynamicResource Theme.WarningText}">DON'T RUN THIS IN ONLINE MODE OR WITH EAC!</Run>
+                                <Run FontWeight="Bold" Foreground="{DynamicResource Theme.InfoText}">This patcher does not modify game files, you have to start it every time.</Run>
+                                <Run FontWeight="Bold">You can use fullscreen or borderless windowed mode for frame rate unlock.</Run>
+                                <Run FontWeight="Bold">Widescreen support adds your monitors native resolution to the game options.</Run>
+                            </TextBlock.Inlines>
+                        </TextBlock>
+                        <DockPanel Margin="2,6,2,0" LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" FontSize="11 px" FontWeight="Bold" Text="Display check" />
+                            <TextBlock DockPanel.Dock="Right" FontSize="11 px">
+                                <Hyperlink x:Name="hlRecheck" Click="hlRecheck_Click" Cursor="Hand">recheck</Hyperlink>
+                            </TextBlock>
+                        </DockPanel>
+                        <TextBlock x:Name="tbChecks" Margin="2,2,2,0" FontSize="11 px" TextWrapping="WrapWithOverflow" Text="checking..." />
+                    </StackPanel>
                 </Expander>
                 <DockPanel LastChildFill="False">
-                    <Label DockPanel.Dock="Left" FontSize="12 px" ToolTip="Click to switch: Follow Windows, Dark, Light">
-                        <Hyperlink x:Name="hlTheme" Click="hlTheme_Click" Cursor="Hand"><Run x:Name="rTheme" Text="Theme: Follow Windows" /></Hyperlink>
-                    </Label>
+                    <Button x:Name="bTheme" DockPanel.Dock="Left" Width="22" Height="22" Margin="0,2,0,0" Style="{StaticResource IconButton}" Focusable="False"
+                            Click="bTheme_Click" MouseRightButtonUp="bTheme_MouseRightButtonUp">
+                        <Grid Width="16" Height="16">
+                            <!-- sun: shown in light mode -->
+                            <Canvas x:Name="cSun" Width="16" Height="16">
+                                <Ellipse Canvas.Left="4.5" Canvas.Top="4.5" Width="7" Height="7" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Path StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Data="M8,0.75 V2.25 M8,13.75 V15.25 M0.75,8 H2.25 M13.75,8 H15.25 M2.9,2.9 L4,4 M12,12 L13.1,13.1 M2.9,13.1 L4,12 M12,4 L13.1,2.9" />
+                            </Canvas>
+                            <!-- moon: shown in dark mode -->
+                            <Path x:Name="pMoon" Visibility="Collapsed" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M9.6,1.4 A6.6,6.6 0 1 0 14.6,10.6 A5.3,5.3 0 0 1 9.6,1.4 Z" />
+                        </Grid>
+                    </Button>
                     <Label DockPanel.Dock="Right" FontSize="12 px" TabIndex="22">
-                        <Hyperlink NavigateUri="https://github.com/uberhalit/EldenRingFpsUnlockAndMore" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand">
-                            v1.1.0.0 - by uberhalit
-                        </Hyperlink>
+                        <TextBlock>
+                            <Hyperlink NavigateUri="https://github.com/realpetapaka/er-fps-unlocker-seamless" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand"><Run x:Name="rVersion" Text="v1.2.0.0" /> - by realpetapaka</Hyperlink><Run Text=", orig. " /><Hyperlink NavigateUri="https://github.com/uberhalit/EldenRingFpsUnlockAndMore" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand">uberhalit</Hyperlink>
+                        </TextBlock>
                     </Label>
                 </DockPanel>
             </StackPanel>

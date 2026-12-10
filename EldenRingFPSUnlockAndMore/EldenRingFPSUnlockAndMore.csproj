@@ -73,6 +73,7 @@
     </ApplicationDefinition>
     <Compile Include="MemoryCaveGenerator.cs" />
     <Compile Include="ThemeManager.cs" />
+    <Compile Include="DisplayChecks.cs" />
     <Compile Include="WinAPI.cs" />
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
