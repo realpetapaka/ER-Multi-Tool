@@ -5,7 +5,7 @@ A small utility for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-r
 Patches the game's memory while running, does not modify any game files.
 
 ## Download
-**[Get the latest release here](https://github.com/realpetapaka/ER-Multi-Tool/releases)** and download `ER-Multi-Tool.exe`. Each release also has `ER-Multi-Tool.exe.sha256`; compare it with `Get-FileHash ER-Multi-Tool.exe` in PowerShell. The exe isn't code-signed, so Windows SmartScreen may warn the first time.
+**[Get the latest release here](https://github.com/realpetapaka/ER-Multi-Tool/releases)** and download `ER-Multi-Tool.exe`. Each release also has `ER-Multi-Tool.exe.sha256`; compare it with `Get-FileHash ER-Multi-Tool.exe` in PowerShell. The exe isn't code-signed, so Windows SmartScreen may warn the first time, and some antivirus programs flag it because it writes to the game's memory. See [docs/antivirus.md](docs/antivirus.md) for why, and how to report a false positive.
 
 Every push is also built on the [Actions page](https://github.com/realpetapaka/ER-Multi-Tool/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
 
@@ -90,7 +90,7 @@ A global time scale that affects everything equally: timing windows like dodges 
 * Disable `Fullscreen optimization` for Elden Ring: right click `eldenring.exe -> Properties -> Compatibility -> Disable fullscreen optimizations`
 * Make sure ReShade presets don't enforce 60 Hz, or try without ReShade
 * Game isn't starting when you click a start button? Untick 'Disable Steam check'
-* Add the game folder and the patcher to your antivirus exclusions
+* Add the game folder and the patcher to your antivirus exclusions (see [docs/antivirus.md](docs/antivirus.md))
 * Disable Steam Broadcast, overlays, screen recording, streaming and "booster" programs
 * Try force disabling VSYNC even when using GSYNC/FreeSync/FastSync
 * Do a clean graphics driver reinstall with [DDU](https://www.wagnardsoft.com/display-driver-uninstaller-ddu) in safe mode, with the internet disconnected so Windows doesn't install a driver in between
@@ -103,7 +103,7 @@ A global time scale that affects everything equally: timing windows like dodges 
 ## Building
 Use Visual Studio 2022 to build `Release|x64`, or let GitHub Actions build it on every push to `main` and every pull request. Unit tests for the pattern scanner, code cave maths and the EAC check live in `tests/` (`dotnet test tests/ER-Multi-Tool.Tests/ER-Multi-Tool.Tests.csproj`).
 
-Releases: create a draft release on GitHub with a tag like `v1.2.2` (matching `AssemblyVersion` 1.2.2.0) and publish it when it's ready. Publishing builds the exe from that tag and attaches it with its SHA-256 checksum. Pushing a tag on its own doesn't create a release.
+Releases: create a draft release on GitHub with a tag like `v1.2.2` (matching `AssemblyVersion` 1.2.2.0 and the version in `app.manifest`) and publish it when it's ready. Publishing builds the exe from that tag and attaches it with its SHA-256 checksum. Pushing a tag on its own doesn't create a release.
 
 ## Contributing
 Feel free to open an issue or create a pull request at any time
