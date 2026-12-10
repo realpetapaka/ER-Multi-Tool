@@ -116,6 +116,11 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         private DateTime _launchedAt = DateTime.MinValue;
 
+        /// <summary>
+        /// Process id of the game this tool last started itself, -1 if unknown.
+        /// </summary>
+        private int _launchedPid = -1;
+
         private const string STATUS_EAC_RUNNING = "EAC running, game not patched";
 
         private static readonly object _logLock = new object();
@@ -404,7 +409,8 @@ namespace EldenRingFPSUnlockAndMore
                 return false;
             try
             {
-                return game.StartTime >= _launchedAt.AddSeconds(-2);
+                // a game started later through Steam (with EAC) must not count as ours
+                return AttachPolicy.IsLaunchedProcess(game.Id, game.StartTime, _launchedPid, _launchedAt);
             }
             catch (Exception)
             {
@@ -765,8 +771,17 @@ namespace EldenRingFPSUnlockAndMore
             };
             try
             {
+                _launchedPid = -1;
                 _launchedAt = DateTime.Now;
                 procGameStarter.Start();
+                try
+                {
+                    _launchedPid = procGameStarter.Id;
+                }
+                catch (InvalidOperationException)
+                {
+                    _launchedPid = -1; // no process handle, fall back to the start time
+                }
             }
             catch (Exception ex)
             {
