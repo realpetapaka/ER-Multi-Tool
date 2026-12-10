@@ -5,7 +5,9 @@ A small utility for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-r
 Patches the game's memory while running, does not modify any game files.
 
 ## Download
-**[Get the latest build here](https://github.com/realpetapaka/er-fps-unlocker-seamless/actions/workflows/build.yml)**: open the latest successful run and download the artifact.
+**[Get the latest release here](https://github.com/realpetapaka/er-fps-unlocker-seamless/releases)** and download `EldenRingFPSUnlockAndMore.exe`.
+
+Every push is also built on the [Actions page](https://github.com/realpetapaka/er-fps-unlocker-seamless/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
 
 ## Features
 * does not modify any game files, RAM patches only
@@ -95,7 +97,7 @@ A global time scale that affects everything equally: timing windows like dodges 
 * 64 bit OS
 
 ## Building
-Use Visual Studio 2022 to build `Release|x64`, or let GitHub Actions build it on every push.
+Use Visual Studio 2022 to build `Release|x64`, or let GitHub Actions build it on every push. Pushing a tag like `v1.2.1.0` builds the exe and publishes it as a GitHub Release.
 
 ## Contributing
 Feel free to open an issue or create a pull request at any time
@@ -106,7 +108,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## Credits
 * [uberhalit](https://github.com/uberhalit) for the original Elden Ring FPS Unlocker and more
 * huovnn for their contribution to disable the automatic camera adjustments on movement
-* [Darius Dan](http://www.dariusdan.com) for the icon
 
 ## Limitations
 * the game has forced VSYNC, so unlocking the frame rate on a 60 Hz monitor does nothing until VSYNC is disabled in the driver, see Usage
@@ -115,6 +116,12 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 * game speed modification can crash the game in certain cutscenes and NPC interactions
 
 ## Version History
+* v1.2.1.0 (2026-12-10)
+  * fixed crashes when some patterns aren't found (60 Hz lock, Runes loss) and a broken restore of 'Disable camera auto rotate' that could crash the game
+  * Cancel on the 'Game is already running' prompt no longer starts the game anyway, and the prompt no longer repeats every 2 seconds
+  * 'Start game with Seamless Co-op' offers to restart a game that runs without Seamless Co-op
+  * features not found in your game version are listed in the status bar tooltip
+  * more robust start-up, game path prompt and EAC handling, fixed single-instance check
 * v1.2.0.0 (2026-12-10)
   * added Seamless Co-op launch button, dark mode and display check
 * v1.1.0.0 (2022-03-22)
