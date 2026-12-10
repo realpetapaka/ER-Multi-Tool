@@ -222,7 +222,7 @@ namespace EldenRingFPSUnlockAndMore
                 return false;
 
             byte[] originalInstructionset = ActivateCodeCaveForInstruction(_hProcess, _codeCaves[szCaveName].InstructionAddress, _codeCaves[szCaveName].OverwriteLength, _codeCaves[szCaveName].CaveAddress);
-            if (originalInstructionset.Length != _codeCaves[szCaveName].OverwriteLength)
+            if (originalInstructionset == null || originalInstructionset.Length != _codeCaves[szCaveName].OverwriteLength)
                 return false;
             _codeCaves[szCaveName].OriginalInstruction = originalInstructionset;
             _codeCaves[szCaveName].Active = true;
