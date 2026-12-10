@@ -161,6 +161,24 @@ namespace EldenRingFPSUnlockAndMore
                 return false;
             return eacServiceRunning;
         }
+
+        /// <summary>
+        /// True if a game process is the one this tool started itself. Matches the process id when it is known,
+        /// otherwise only a process that started within a minute of the launch. A game started later (for example
+        /// through Steam with EAC, after the tool's own game was closed) never counts.
+        /// </summary>
+        /// <param name="processId">The running game's process id.</param>
+        /// <param name="processStart">The running game's start time.</param>
+        /// <param name="launchedPid">The process id of the game this tool started, -1 if unknown.</param>
+        /// <param name="launchedAt">When this tool started the game, DateTime.MinValue if it never did.</param>
+        internal static bool IsLaunchedProcess(int processId, DateTime processStart, int launchedPid, DateTime launchedAt)
+        {
+            if (launchedAt == DateTime.MinValue || processStart < launchedAt.AddSeconds(-2))
+                return false;
+            if (launchedPid > 0)
+                return processId == launchedPid;
+            return processStart <= launchedAt.AddSeconds(60);
+        }
     }
 
     /// <summary>

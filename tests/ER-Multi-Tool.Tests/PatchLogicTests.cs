@@ -162,6 +162,26 @@ namespace EldenRingFPSUnlockAndMore.Tests
             Assert.IsFalse(AttachPolicy.EacBlocksAttach(true, true, false));  // Seamless Co-op
             Assert.IsFalse(AttachPolicy.EacBlocksAttach(true, false, true));  // started by the tool
         }
+
+        [TestMethod]
+        public void LaunchedProcessMatchesById()
+        {
+            DateTime launched = new DateTime(2026, 12, 10, 20, 0, 0);
+            Assert.IsTrue(AttachPolicy.IsLaunchedProcess(4242, launched.AddSeconds(1), 4242, launched));
+            // a game started much later through Steam, after the tool's own game was closed
+            Assert.IsFalse(AttachPolicy.IsLaunchedProcess(5151, launched.AddMinutes(20), 4242, launched));
+            Assert.IsFalse(AttachPolicy.IsLaunchedProcess(5151, launched.AddSeconds(1), 4242, launched));
+        }
+
+        [TestMethod]
+        public void LaunchedProcessWithoutIdNeedsRecentStart()
+        {
+            DateTime launched = new DateTime(2026, 12, 10, 20, 0, 0);
+            Assert.IsTrue(AttachPolicy.IsLaunchedProcess(4242, launched.AddSeconds(5), -1, launched));
+            Assert.IsFalse(AttachPolicy.IsLaunchedProcess(4242, launched.AddMinutes(20), -1, launched));
+            Assert.IsFalse(AttachPolicy.IsLaunchedProcess(4242, launched.AddMinutes(-5), -1, launched));
+            Assert.IsFalse(AttachPolicy.IsLaunchedProcess(4242, launched, 4242, DateTime.MinValue));
+        }
     }
 
     [TestClass]
