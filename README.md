@@ -31,17 +31,17 @@ Every push is also built on the [Actions page](https://github.com/realpetapaka/e
 
 The patcher hot-patches memory, so **start it every time you want to use its features**. The graphics setup below only has to be done once: the game enforces VSYNC and forces 60 Hz in fullscreen, so these have to be overridden in the driver.
 
-#### **Nvidia**: set 'Preferred refresh rate' to 'Highest available' on an Elden Ring profile, and 'Vertical sync' to 'Off' if you aren't using GSYNC/FreeSync.
+#### **Nvidia**: set 'Vertical sync' to 'Off' (NVIDIA app or Control Panel) if you aren't using GSYNC/FreeSync, and keep 'Preferred refresh rate' on 'Highest available' (NVIDIA Control Panel).
 #### **AMD**: set 'Wait for Vertical Refresh' to 'Enhanced Sync', 'Fast Sync' or 'Always Off' on an Elden Ring profile.
 
 ### Nvidia (see below for GSYNC):
-1. In Nvidia Control Panel, go to `Display -> Change resolution` and **set your monitor to its highest refresh rate**:
-   [![Make sure your monitor is set to the highest Refresh rate possible](docs/nvidia-refresh-rate.png)](#)
-2. Go to `3D Settings -> Manage 3D settings -> Program Settings -> Elden Ring`, **set `Preferred refresh rate` to `Highest available` and `Vertical sync` to `Off`**:
-   [![Preferred refresh rate to Highest available, VSYNC to Off](docs/nvidia-3d-settings.png)](#)
-3. Apply and close Nvidia Control Panel
-4. Start `Elden Ring FPS Unlocker and more` and start the game through one of the start buttons
-5. Set your new refresh rate limit, tick the checkbox and click `Patch game`
+1. In the NVIDIA app, go to `System -> Displays` and **set your monitor to its highest refresh rate**:
+   [![NVIDIA app display properties with the Refresh Rate set to the highest value](docs/nvidia-refresh-rate.png)](#)
+2. Go to `Graphics -> Program Settings -> Elden Ring` and **set `Vertical Sync` to `Off`**:
+   [![NVIDIA app program settings for Elden Ring with Vertical Sync set to Off](docs/nvidia-vsync.png)](#)
+   Also make sure `Preferred refresh rate` is `Highest available`. It's set in the NVIDIA Control Panel under `3D Settings -> Manage 3D settings -> Program Settings -> Elden Ring`; the patcher's display check shows its current value.
+3. Start `Elden Ring FPS Unlocker and more` and start the game through one of the start buttons
+4. Set your new refresh rate limit, tick the checkbox and click `Patch game`
 
 ### AMD:
 1. Right click on Desktop -> `Display settings -> Advanced Display Settings -> Display Adapter Properties`, and on the `Monitor` tab **set your monitor to its highest refresh rate**
@@ -51,9 +51,9 @@ The patcher hot-patches memory, so **start it every time you want to use its fea
 5. Set your new refresh rate limit, tick the checkbox and click `Patch game`
 
 ### GSYNC (Nvidia), in addition:
-1. Under `Program Settings -> Elden Ring`, set `Monitor Technology` to `G-SYNC` and keep `Preferred refresh rate` on `Highest available`
-2. You can leave `Vertical sync` on `Use the 3D application setting` to help remove frame time stutters ([see here](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/15/)):
-   [![GSYNC Settings](docs/nvidia-gsync.png)](#)
+1. In `System -> Displays`, turn on `G-SYNC` (see the refresh rate screenshot above). In `Graphics -> Program Settings -> Elden Ring`, set `Monitor Technology` to `G-SYNC Compatible`:
+   [![NVIDIA app program settings for Elden Ring with Monitor Technology set to G-SYNC Compatible](docs/nvidia-gsync.png)](#)
+2. You can leave `Vertical Sync` on `Use 3D app setting` to help remove frame time stutters ([see here](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/15/))
 3. Use a frame rate limiter like [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download) set a few fps below your refresh rate (e.g. 138 on a 144 Hz monitor)
 4. Start the patcher, set your refresh rate limit, tick the checkbox and click `Patch game`
 
@@ -122,6 +122,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
   * 'Start game with Seamless Co-op' offers to restart a game that runs without Seamless Co-op
   * features not found in your game version are listed in the status bar tooltip
   * more robust start-up, game path prompt and EAC handling, fixed single-instance check
+  * light and dark mode now look the same apart from colours, with a new preview animation and NVIDIA app screenshots in the ReadMe
 * v1.2.0.0 (2026-12-10)
   * added Seamless Co-op launch button, dark mode and display check
 * v1.1.0.0 (2022-03-22)
