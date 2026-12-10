@@ -1,46 +1,15 @@
-# Elden Ring FPS Unlocker and more (Seamless)
+# Elden Ring FPS Unlocker and more
+Personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit) with a Seamless Co-op launch button and dark mode. All credit for the original tool goes to uberhalit, please star the original repository if you find it useful.
 
-> **This is a personal, modified build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit).**
-> All of the patching work (frame rate unlock, FOV, widescreen, camera fixes, game speed, rune loss) is uberhalit's. This build adds two small things on top: a button to launch the game through [Seamless Co-op](https://www.nexusmods.com/eldenring/mods/510), and a dark mode.
-> It is not affiliated with or endorsed by uberhalit. Please don't report problems with this build to the original repository.
-
-A small utility to remove frame rate limit, change FOV (Field of View), add widescreen supprt, alter Game Speed and various game modifications for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) written in C#.
-Patches games memory while running, does not modify any game files.
-
-## Credit and support the original developer
-This tool exists because of **[uberhalit](https://github.com/uberhalit)**, who wrote it and released it for free under the MIT license. If you find it useful:
-* ⭐ **Star the original repository:** [uberhalit/EldenRingFpsUnlockAndMore](https://github.com/uberhalit/EldenRingFpsUnlockAndMore)
-* 👤 **Follow uberhalit on GitHub:** [github.com/uberhalit](https://github.com/uberhalit)
-* 🧰 **Check out their other projects**, such as [SekiroFpsUnlockAndMore](https://github.com/uberhalit/SekiroFpsUnlockAndMore) and [SimpleSekiroSavegameHelper](https://github.com/uberhalit/SimpleSekiroSavegameHelper)
-* 📦 **Get the official release** from the [original releases page](https://github.com/uberhalit/EldenRingFpsUnlockAndMore/releases) if you don't need the Seamless Co-op button
-
-Thanks also to everyone credited by the original project: huovnn, [DubbleClick](https://github.com/DubbleClick), [mrdellis](https://github.com/mrdellis) and [Darius Dan](http://www.dariusdan.com).
-
-## What's different in this build
-* **"Start game with Seamless Co-op" button**, directly under "Start game without EAC"
-  * starts `ersc_launcher.exe` from your game folder, then waits (up to 90 seconds) until the game is running with Seamless Co-op loaded
-  * if Seamless Co-op isn't installed in the game folder, it shows a message and changes nothing
-* **No restart prompt for Seamless sessions**: if the game is already running through Seamless Co-op (its `ersc.dll` is loaded), the utility attaches straight away instead of repeatedly asking to restart the game in offline mode
-* **Dark mode**: the "Theme:" link in the bottom-left corner cycles between *Follow Windows*, *Dark* and *Light*, and remembers your choice
-  * *Light* is the original look
-  * *Dark* recolours the same layout, including the window's title bar and the status bar
-  * *Follow Windows* switches automatically with Windows' app theme (Settings → Personalization → Colors)
-* Everything else, including all patches and memory patterns, is unchanged from upstream v1.1.0.0
+A small utility to remove frame rate limit, change FOV (Field of View), add widescreen supprt, alter Game Speed and various game modifications for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) written in C#. More features soon!
+Patches games memory while running, does not modify any game files. Works with every game version (legit steam & oh-not-so-legit), should work with all future updates.
 
 ## Download
-This build is compiled automatically by GitHub Actions on every push. Open the repository's **Actions** tab, select the latest successful **Build** run and download the **EldenRingFPSUnlockAndMore-Seamless** artifact. It contains a single `EldenRingFPSUnlockAndMore.exe`.
+**[Get the latest release here](https://github.com/uberhalit/EldenRingFpsUnlockAndMore/releases)**
 
-## Using it with Seamless Co-op
-1. Install [Seamless Co-op](https://www.nexusmods.com/eldenring/mods/510) into your `ELDEN RING\Game` folder as usual (`ersc_launcher.exe` and the `SeamlessCoop` folder) and set your co-op password in `SeamlessCoop\ersc_settings.ini`
-2. Run `Elden Ring FPS Unlocker and more (Seamless)` as administrator
-3. Click **Start game with Seamless Co-op**
-4. Once the status shows the game is ready, set your options and click `Patch game`
+This build: download the latest artifact from the Actions tab.
 
-You can also start Seamless Co-op yourself first and then open the utility: it will attach without asking to restart the game.
-
-**Note:** "Disable Runes loss on death" changes the game's own death rules, and Seamless Co-op has death rules of its own. Test it before relying on it in a co-op session.
-
-## Features (from the original)
+## Features
 * does not modify any game files, RAM patches only
 * works with legit, unmodified steam version as well as with unpacked, not-so-legit versions
 * unlock frame rate (remove FPS limit)
@@ -52,8 +21,10 @@ You can also start Seamless Co-op yourself first and then open the utility: it w
 * game modifications
   * global game speed modifier (increase or decrease)
   * disable losing Runes on death
+* launch the game through Seamless Co-op (this build)
+* dark mode: Follow Windows, Dark or Light (this build)
 
-## Preview (original)
+## Preview
 [![Elden Ring FPS Unlocker and more](https://user-images.githubusercontent.com/19159295/156041448-ba5e08df-bb5e-4ac7-a8f0-772d8f039f76.png)](#)
 
 ## Usage
@@ -128,8 +99,6 @@ Slow down the game to beat a boss like a game journalist or speed it up and beco
 * Try disabling `Fullscreen optimization` for Elden Ring: right mouse click on `eldenring.exe -> Compatibility-> tick 'Disable fullscreen optimizations'`
 * If you are using ReShade make sure your preset doesn't enforce 60 Hz, try removing ReShade and see if it solves the problem
 * Game isn't starting when you click "Start game"? Untick 'Disable Steam check'
-* "Seamless Co-op not found"? Make sure `ersc_launcher.exe` and `SeamlessCoop\ersc.dll` are in the same folder as `eldenring.exe`
-* "Seamless Co-op didn't start"? Check that Steam is running and that Seamless Co-op starts when you run `ersc_launcher.exe` directly
 * Try adding the whole game folder and `Elden Ring FPS Unlocker and more` to your antivirus's exclusion list
 * Try disabling `Steam Broadcast` (streaming via overlay)
 * Try to force disable VSYNC even when you are using GSYNC/FreeSync/FastSync
@@ -150,23 +119,20 @@ Slow down the game to beat a boss like a game journalist or speed it up and beco
 * .NET Framework 4.8
 * administrative privileges (for patching)
 * 64 bit OS
-* [Seamless Co-op](https://www.nexusmods.com/eldenring/mods/510) (only for the Seamless Co-op button)
 
 ## Building
-* **GitHub Actions:** every push to `main` builds `Release|x64` on Windows (see `.github/workflows/build.yml`) and uploads the `.exe` as an artifact
-* **Locally:** open `EldenRingFPSUnlockAndMore.sln` in Visual Studio 2022 (or use MSBuild from the Build Tools) and build `Release|x64`. The missing `icon.ico` has already been removed from the project in this build, so no extra step is needed.
+Use Visual Studio 2022 to build (the missing `icon.ico` is already removed in this build).
 
 ## Contributing
-This is a personal build. For the original tool, please use the [upstream repository](https://github.com/uberhalit/EldenRingFpsUnlockAndMore).
+Feel free to open an issue or create a pull request at any time
 
 ## License
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details. The original copyright notice by uberhalit is kept unchanged, as the license requires.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
 
 ## Credits
-* **[uberhalit](https://github.com/uberhalit)**, author of the original Elden Ring FPS Unlocker and more
+* [uberhalit](https://github.com/uberhalit) for the original Elden Ring FPS Unlocker and more
 * huovnn for their contribution to disable the automatic camera adjustments on movement
 * [Darius Dan](http://www.dariusdan.com) for the icon
-* [LukeYui](https://www.nexusmods.com/eldenring/mods/510) for Seamless Co-op, which this build can launch (not included)
 
 ## Limitations
 * the game has forced VSYNC so unlocking the frame rate when your monitor has 60Hz will do nothing. You'll have to disable VSYNC in Nvidia Control Panel or AMD Radeon Settings first, see Usage
@@ -175,14 +141,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 * game speed modification can potentially crash the game in certain cutscenes and NPC interactions, use with caution
 
 ## Version History
-### This build
-* Seamless 1 (2026-12-10), based on v1.1.0.0
-  * added "Start game with Seamless Co-op" button
-  * attach to Seamless Co-op sessions without the restart prompt
-  * added dark mode (Follow Windows / Dark / Light) with dark title bar
-  * removed the missing `icon.ico` from the build and added a GitHub Actions build
-
-### Original (uberhalit)
+* Seamless build (2026-12-10)
+  * added Seamless Co-op launch button and dark mode
 * v1.1.0.0 (2022-03-22)
   * added option to disable camera auto-rotate
   * added option to disable camera reset on lock-on if no target is in range
