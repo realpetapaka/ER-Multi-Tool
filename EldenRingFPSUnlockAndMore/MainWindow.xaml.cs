@@ -11,7 +11,6 @@ using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using System.ComponentModel;
 using System.Linq;
-using System.Management;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Security.Principal;
@@ -41,6 +40,18 @@ namespace EldenRingFPSUnlockAndMore
         internal byte[] _patch_resolution_disable;
         internal byte[] _patch_deathpenalty_disable;
         internal byte[] _patch_camrotation_disable;
+        internal byte[] _patch_framelock_disable;
+
+        /// <summary>
+        /// File version of the attached game executable, and whether this tool was tested with it.
+        /// </summary>
+        internal string _gameVersion;
+        internal bool _gameVersionTested = true;
+
+        /// <summary>
+        /// Features taken over from an earlier run of this tool in the same game process.
+        /// </summary>
+        private readonly List<string> _adopted = new List<string>();
 
         internal bool _codeCave_fovmultiplier = false;
         internal const string _DATACAVE_FOV_MULTIPLIER = "dfovMultiplier";
@@ -101,6 +112,16 @@ namespace EldenRingFPSUnlockAndMore
         private DateTime _restartedAt = DateTime.MinValue;
 
         /// <summary>
+        /// When this tool last started the game itself (offline, without EAC).
+        /// </summary>
+        private DateTime _launchedAt = DateTime.MinValue;
+
+        private const string STATUS_EAC_RUNNING = "EAC running, game not patched";
+
+        private static readonly object _logLock = new object();
+        private const long LOG_MAX_BYTES = 1024 * 1024;
+
+        /// <summary>
         /// Last status text without the timestamp.
         /// </summary>
         private string _lastStatusText;
@@ -136,7 +157,8 @@ namespace EldenRingFPSUnlockAndMore
 
             ThemeManager.Apply(Properties.Settings.Default.Theme);
             InitializeComponent();
-            rVersion.Text = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}";
+            Version version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            rVersion.Text = $"v{version.Major}.{version.Minor}.{version.Build}";
             UpdateThemeIcon();
             SourceInitialized += (s, e) => ApplyTitleBarTheme();
             ThemeManager.ThemeChanged += (s, e) =>
@@ -221,6 +243,7 @@ namespace EldenRingFPSUnlockAndMore
             if (!Directory.Exists(Path.Combine(local, "EldenRingFPSUnlockAndMore")))
                 Directory.CreateDirectory(Path.Combine(local, "EldenRingFPSUnlockAndMore"));
 
+            // same name as the original EldenRingFpsUnlockAndMore on purpose: two patchers must never patch the same game
             _instanceMutex = new Mutex(true, "ErFpsUnlockAndMore", out bool isNewInstance);
             if (!isNewInstance)
             {
@@ -233,6 +256,10 @@ namespace EldenRingFPSUnlockAndMore
                 MessageBox.Show("Please run this utility as administrator!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 Environment.Exit(0);
             }
+
+            // a crash can leave steam_appid.txt behind, remove it while no game runs
+            if (!Process.GetProcessesByName(Properties.Settings.Default.GameName).Any())
+                DeleteSteamAppId();
 
             _bgwScanGame.DoWork += new DoWorkEventHandler(ReadGame);
             _bgwScanGame.RunWorkerCompleted += new RunWorkerCompletedEventHandler(OnReadGameFinish);
@@ -265,7 +292,7 @@ namespace EldenRingFPSUnlockAndMore
                         if ((DateTime.Now - _restartedAt).TotalSeconds > 60)
                             _restartedAt = DateTime.MinValue;
                         // a start that never brought the game up would leave "starting..." forever, errors stay visible
-                        if (_lastStatusText == "starting game..." || _lastStatusText == "starting Seamless Co-op...")
+                        if (_lastStatusText == "starting game..." || _lastStatusText == "starting Seamless Co-op..." || _lastStatusText == STATUS_EAC_RUNNING)
                             UpdateStatus("waiting for game...", Brushes.White);
                     }
                     else if (result == GameCheckResult.NotReady)
@@ -331,6 +358,15 @@ namespace EldenRingFPSUnlockAndMore
             _dispatcherTimerGameCheck.Stop();
             if (_gameAccessHwnd != IntPtr.Zero)
                 WinAPI.CloseHandle(_gameAccessHwnd);
+            // patches stay in the game on purpose, the saved patch state lets a restarted tool take them over
+            DeleteSteamAppId();
+        }
+
+        /// <summary>
+        /// Deletes the steam_appid.txt this tool writes next to the game executable.
+        /// </summary>
+        private static void DeleteSteamAppId()
+        {
             try
             {
                 // GamePath defaults to a directory, only clean up next to a real game executable
@@ -345,6 +381,34 @@ namespace EldenRingFPSUnlockAndMore
             catch (Exception ex)
             {
                 LogToFile($"Couldn't delete steam_appid.txt: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Returns a running Easy Anti-Cheat service, null if none runs.
+        /// </summary>
+        private static ServiceController GetRunningEacService()
+        {
+            return ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Contains("EasyAntiCheat") &&
+                                                                       (s.Status == ServiceControllerStatus.Running ||
+                                                                        s.Status == ServiceControllerStatus.ContinuePending ||
+                                                                        s.Status == ServiceControllerStatus.StartPending));
+        }
+
+        /// <summary>
+        /// True if this tool started the game process itself, offline and without EAC.
+        /// </summary>
+        private bool WasStartedByTool(Process game)
+        {
+            if (_launchedAt == DateTime.MinValue)
+                return false;
+            try
+            {
+                return game.StartTime >= _launchedAt.AddSeconds(-2);
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -419,10 +483,7 @@ namespace EldenRingFPSUnlockAndMore
             }
 
             // check if game is running without EAC
-            ServiceController eacService = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Contains("EasyAntiCheat") &&
-                                                                                               (s.Status == System.ServiceProcess.ServiceControllerStatus.Running ||
-                                                                                                s.Status == System.ServiceProcess.ServiceControllerStatus.ContinuePending ||
-                                                                                                s.Status == System.ServiceProcess.ServiceControllerStatus.StartPending));
+            ServiceController eacService = GetRunningEacService();
             bool eacRunning = eacService != null;
 
             // a game started through Seamless Co-op (ersc.dll loaded) runs without EAC, no restart needed
@@ -464,7 +525,7 @@ namespace EldenRingFPSUnlockAndMore
                         if (!fromTimer)
                             _ignoredPid = -1;
                         _noRestartPid = game.Id; // AttachTo may return NotReady, don't ask again on the next tick
-                        return await AttachTo(game);
+                        return await AttachTo(game); // refuses while EAC protects the game
                     case MessageBoxResult.Yes:
                     {
                         if (!fromTimer)
@@ -530,6 +591,15 @@ namespace EldenRingFPSUnlockAndMore
                 return GameCheckResult.AlreadyAttached;
             if (_gameProc != null && _gameProc.Id != game.Id)
                 ResetGame(); // stale attachment to an old process
+
+            // never open or patch a game that may run with Easy Anti-Cheat, that risks a ban
+            if (AttachPolicy.EacBlocksAttach(GetRunningEacService() != null, IsSeamlessLoaded(game), WasStartedByTool(game)))
+            {
+                _ignoredPid = game.Id; // the automatic check leaves it alone, a start button asks again
+                LogToFile("EAC is running and the game wasn't started by this tool or Seamless Co-op, not attaching.");
+                UpdateStatus(STATUS_EAC_RUNNING, Brushes.Red);
+                return GameCheckResult.Cancelled;
+            }
 
             if (!game.Responding)
                 await Task.Delay(2500);
@@ -681,14 +751,13 @@ namespace EldenRingFPSUnlockAndMore
                 return seamlessUp;
             }
 
-            // start the game
+            // start the game directly, it inherits our administrator rights
             ProcessStartInfo siGame = new ProcessStartInfo
             {
-                WindowStyle = ProcessWindowStyle.Hidden,
-                Verb = "runas",
-                FileName = "cmd.exe",
+                FileName = gameExePath,
                 WorkingDirectory = gamePath,
-                Arguments = $"/C \"{Properties.Settings.Default.GameName}.exe -noeac\""
+                Arguments = "-noeac",
+                UseShellExecute = true
             };
             Process procGameStarter = new Process
             {
@@ -696,6 +765,7 @@ namespace EldenRingFPSUnlockAndMore
             };
             try
             {
+                _launchedAt = DateTime.Now;
                 procGameStarter.Start();
             }
             catch (Exception ex)
@@ -785,19 +855,38 @@ namespace EldenRingFPSUnlockAndMore
             _codeCave_fovmultiplier = false;
             _patch_camrotation_disable = null;
             _patch_resolution_disable = null;
+            _patch_framelock_disable = null;
+            _adopted.Clear();
+
+            try
+            {
+                _gameVersion = _gameProc.MainModule.FileVersionInfo.FileVersion;
+            }
+            catch (Exception)
+            {
+                _gameVersion = null;
+            }
+            _gameVersionTested = _gameVersion != null && GameData.TESTED_EXE_VERSIONS.Contains(_gameVersion.Trim());
+            LogToFile($"Game version: {_gameVersion ?? "unknown"}{(_gameVersionTested ? "" : " (untested)")}");
 
             PatternScan patternScan = new PatternScan(_gameAccessHwnd, _gameProc.MainModule);
             try
             {
+                if (!patternScan.IsValid)
+                    throw new InvalidOperationException("Couldn't read the game's memory.");
+
                 _memoryCaveGenerator = new MemoryCaveGenerator(_gameAccessHwnd, _gameProc.MainModule.BaseAddress.ToInt64());
 
-                _offset_framelock = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK) + GameData.PATTERN_FRAMELOCK_OFFSET;
+                _offset_framelock = FindFrameTick(patternScan);
                 Debug.WriteLine($"fFrameTick found at: 0x{_offset_framelock:X}");
-                if (!IsValidAddress(_offset_framelock))
+                if (_offset_framelock != 0x0)
                 {
-                    _offset_framelock = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK_FUZZY) + GameData.PATTERN_FRAMELOCK_OFFSET_FUZZY;
-                    if (!IsValidAddress(_offset_framelock))
+                    _patch_framelock_disable = new byte[4];
+                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_framelock, _patch_framelock_disable, 4, out _))
+                    {
                         _offset_framelock = 0x0;
+                        _patch_framelock_disable = null;
+                    }
                 }
 
                 _offset_hertzlock = patternScan.FindPattern(GameData.PATTERN_HERTZLOCK) + GameData.PATTERN_HERTZLOCK_OFFSET;
@@ -811,6 +900,7 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_hertzlock = 0x0;
                 }
 
+                // TODO: widescreen isn't found on eldenring.exe 2.7.2.0, needs new patterns, see TESTING.md
                 Size nativeRes = GetDpiSafeResolution();
                 if (nativeRes != Size.Empty && nativeRes.Width > 1)
                 {
@@ -896,6 +986,10 @@ namespace EldenRingFPSUnlockAndMore
                 Debug.WriteLine($"cam reset found at: 0x{_offset_camreset:X}");
                 if (!IsValidAddress(_offset_camreset))
                     _offset_camreset = 0x0;
+
+                // patched code doesn't match the patterns anymore: take over what an earlier run of this tool patched
+                AdoptPreviousPatches(patternScan.ModuleBase, patternScan.ModuleSize);
+                SavePatchState(patternScan.ModuleBase, patternScan.ModuleSize);
             }
             finally
             {
@@ -976,16 +1070,264 @@ namespace EldenRingFPSUnlockAndMore
 
             bPatch.IsEnabled = true;
             _running = true;
-            bool patched = PatchGame();
+            // gameplay changes (game speed, Runes loss) are only applied when the user clicks Patch game
+            bool patched = PatchGame(false);
             if (!_running)
                 return; // the game exited while reading, ResetGame already set the status
+
+            List<string> notes = new List<string>();
             if (missing.Count > 0)
+                notes.Add("Not found in this game version:\n" + string.Join("\n", missing));
+            if (!_gameVersionTested)
+                notes.Add($"Game version {_gameVersion ?? "unknown"} hasn't been tested with this tool.");
+            if (_adopted.Count > 0)
+                notes.Add("Taken over from an earlier run:\n" + string.Join("\n", _adopted));
+            if ((cbDeathPenalty.IsEnabled && cbDeathPenalty.IsChecked == true) || (cbGameSpeed.IsEnabled && cbGameSpeed.IsChecked == true))
+                notes.Add("Runes loss and game speed are only applied when you click Patch game.");
+
+            string status = patched ? "game patched" : "ready";
+            if (missing.Count > 0)
+                status += $", {missing.Count} not found";
+            else if (!_gameVersionTested)
+                status += ", untested";
+            if (notes.Count > 0)
+                status += " (hover)";
+            UpdateStatus(status, missing.Count > 0 || !_gameVersionTested ? Brushes.Orange : Brushes.Green);
+            tbStatus.ToolTip = notes.Count > 0 ? string.Join("\n\n", notes) : null;
+        }
+
+        /// <summary>
+        /// Finds the default frame time (1/60 s) the game writes with "mov dword ptr [reg+disp8], imm32".
+        /// A match is only used if the immediate really is 1/60 s, a loose match must never be overwritten.
+        /// </summary>
+        /// <returns>The address of the float, 0 if not found.</returns>
+        private static long FindFrameTick(PatternScan patternScan)
+        {
+            long hit = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK);
+            if (IsValidAddress(hit) && IsFrameTickInstruction(hit + GameData.PATTERN_FRAMELOCK_MOV_OFFSET))
+                return hit + GameData.PATTERN_FRAMELOCK_OFFSET;
+            hit = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK_FUZZY);
+            if (IsValidAddress(hit) && IsFrameTickInstruction(hit + GameData.PATTERN_FRAMELOCK_MOV_OFFSET_FUZZY))
+                return hit + GameData.PATTERN_FRAMELOCK_OFFSET_FUZZY;
+            return 0x0;
+        }
+
+        /// <summary>
+        /// True if the address holds "C7 /0 [reg+disp8], imm32" with an imm32 of 1/60 s.
+        /// </summary>
+        private static bool IsFrameTickInstruction(long movAddress)
+        {
+            byte[] mov = new byte[7];
+            if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, movAddress, mov, (ulong)mov.Length, out IntPtr read) || read.ToInt64() != mov.Length)
+                return false;
+            return mov[0] == 0xC7 && PatchChecks.IsMovImmDisp8(mov[1]) && PatchChecks.IsDefaultFrameTick(BitConverter.ToSingle(mov, 3));
+        }
+
+        /// <summary>
+        /// Path of the saved patch state, next to the log file.
+        /// </summary>
+        private static string PatchStatePath => Path.Combine(Path.GetDirectoryName(_path_logs), "patchstate.txt");
+
+        /// <summary>
+        /// Start time of the game process in UTC ticks, -1 if unavailable.
+        /// </summary>
+        private long GameStartTicks()
+        {
+            try
             {
-                UpdateStatus($"{(patched ? "game patched" : "ready")}, {missing.Count} not found (hover)", Brushes.Orange);
-                tbStatus.ToolTip = "Not found in this game version:\n" + string.Join("\n", missing);
+                return _gameProc.StartTime.ToUniversalTime().Ticks;
             }
-            else if (!patched)
-                UpdateStatus("ready...", Brushes.Green);
+            catch (Exception)
+            {
+                return -1;
+            }
+        }
+
+        /// <summary>
+        /// Saves what was found in this game process, so a restarted tool can take over patched code.
+        /// </summary>
+        private void SavePatchState(long moduleBase, long moduleSize)
+        {
+            long startTicks = GameStartTicks();
+            if (startTicks < 0)
+                return;
+            PatchState state = new PatchState
+            {
+                ProcessId = _gameProc.Id,
+                ProcessStartTicks = startTicks,
+                ModuleBase = moduleBase,
+                ModuleSize = moduleSize
+            };
+            void Add(string name, long offset, byte[] original)
+            {
+                if (offset != 0x0 && original != null)
+                    state.Patches[name] = new KeyValuePair<long, byte[]>(offset, original);
+            }
+            Add("framelock", _offset_framelock, _patch_framelock_disable);
+            Add("hertzlock", _offset_hertzlock, _patch_hertzlock_disable);
+            Add("resolution", _offset_resolution, _patch_resolution_disable);
+            if (_offset_resolution != 0x0)
+                Add("resolution_scaling", _offset_resolution_scaling_fix, GameData.PATCH_RESOLUTION_SCALING_FIX_DISABLE);
+            Add("deathpenalty", _offset_deathpenalty, _patch_deathpenalty_disable);
+            Add("camrotation", _offset_camrotation, _patch_camrotation_disable);
+            Add("camreset", _offset_camreset, GameData.PATCH_CAMRESET_LOCKON_DISABLE);
+            if (_codeCave_fovmultiplier && _memoryCaveGenerator != null)
+            {
+                byte[] original = _memoryCaveGenerator.GetCodeCaveOriginalInstructionByName(_CODECAVE_FOV_MULTIPLIER);
+                long cave = _memoryCaveGenerator.GetCodeCaveAddressByName(_CODECAVE_FOV_MULTIPLIER);
+                long dataCave = _memoryCaveGenerator.GetDataCaveAddressByName(_DATACAVE_FOV_MULTIPLIER);
+                if (original != null && cave > 0 && dataCave > 0)
+                    state.Caves["fov"] = new PatchState.CaveEntry { InstructionAddress = _offset_fovmultiplier, CaveAddress = cave, DataCaveAddress = dataCave, OriginalInstruction = original };
+            }
+            try
+            {
+                File.WriteAllText(PatchStatePath, state.Serialize());
+            }
+            catch (Exception ex)
+            {
+                LogToFile($"Couldn't save patch state: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Takes over features an earlier run of this tool patched in this same game process.
+        /// Every address is checked to hold either the original or the patched bytes before it is used.
+        /// </summary>
+        private void AdoptPreviousPatches(long moduleBase, long moduleSize)
+        {
+            PatchState state;
+            try
+            {
+                if (!File.Exists(PatchStatePath))
+                    return;
+                state = PatchState.Parse(File.ReadAllText(PatchStatePath));
+            }
+            catch (Exception ex)
+            {
+                LogToFile($"Couldn't read patch state: {ex.Message}");
+                return;
+            }
+            long startTicks = GameStartTicks();
+            if (state == null || startTicks < 0 || !state.Matches(_gameProc.Id, startTicks, moduleBase) || state.ModuleSize != moduleSize)
+                return;
+
+            byte[] Current(long address, int length)
+            {
+                byte[] buffer = new byte[length];
+                if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, address, buffer, (ulong)length, out IntPtr read) || read.ToInt64() != length)
+                    return null;
+                return buffer;
+            }
+            bool TryGet(string name, int length, out long offset, out byte[] original, out byte[] current)
+            {
+                offset = 0; original = null; current = null;
+                if (!state.Patches.TryGetValue(name, out KeyValuePair<long, byte[]> entry) || entry.Value == null || entry.Value.Length != length || !state.IsInModule(entry.Key, length))
+                    return false;
+                current = Current(entry.Key, length);
+                if (current == null)
+                    return false;
+                offset = entry.Key;
+                original = entry.Value;
+                return true;
+            }
+            bool AllNops(byte[] bytes) => bytes.All(b => b == 0x90);
+
+            if (_offset_framelock == 0x0 && TryGet("framelock", 4, out long fOffset, out byte[] fOriginal, out byte[] fCurrent)
+                && PatchChecks.IsDefaultFrameTick(BitConverter.ToSingle(fOriginal, 0))
+                && (fCurrent.SequenceEqual(fOriginal) || PatchChecks.IsPatchedFrameTick(BitConverter.ToSingle(fCurrent, 0))))
+            {
+                _offset_framelock = fOffset;
+                _patch_framelock_disable = fOriginal;
+                _adopted.Add("frame rate lock");
+            }
+
+            if (_offset_hertzlock == 0x0 && TryGet("hertzlock", GameData.PATCH_HERTZLOCK_INSTRUCTION_LENGTH, out long hOffset, out byte[] hOriginal, out byte[] hCurrent))
+            {
+                byte[] hPatched = (byte[])hOriginal.Clone();
+                Array.Clear(hPatched, GameData.PATTERN_HERTZLOCK_OFFSET_INTEGER1, 4);
+                Array.Clear(hPatched, GameData.PATTERN_HERTZLOCK_OFFSET_INTEGER2, 4);
+                if (hCurrent.SequenceEqual(hOriginal) || hCurrent.SequenceEqual(hPatched))
+                {
+                    _offset_hertzlock = hOffset;
+                    _patch_hertzlock_disable = hOriginal;
+                }
+            }
+
+            if (_offset_resolution == 0x0 && _patch_resolution_enable != null
+                && TryGet("resolution", 8, out long rOffset, out byte[] rOriginal, out byte[] rCurrent)
+                && TryGet("resolution_scaling", 1, out long sOffset, out _, out byte[] sCurrent)
+                && (rCurrent.SequenceEqual(rOriginal) || rCurrent.SequenceEqual(_patch_resolution_enable))
+                && (sCurrent[0] == GameData.PATCH_RESOLUTION_SCALING_FIX_DISABLE[0] || sCurrent[0] == GameData.PATCH_RESOLUTION_SCALING_FIX_ENABLE[0]))
+            {
+                _offset_resolution = rOffset;
+                _patch_resolution_disable = rOriginal;
+                _offset_resolution_scaling_fix = sOffset;
+                _adopted.Add("widescreen");
+            }
+
+            if (_offset_deathpenalty == 0x0 && TryGet("deathpenalty", GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out long dOffset, out byte[] dOriginal, out byte[] dCurrent)
+                && dOriginal[0] == 0xE8 && (dCurrent.SequenceEqual(dOriginal) || AllNops(dCurrent)))
+            {
+                _offset_deathpenalty = dOffset;
+                _patch_deathpenalty_disable = dOriginal;
+                _adopted.Add("Runes loss");
+            }
+
+            if (_offset_camrotation == 0x0 && TryGet("camrotation", GameData.PATCH_CAMERA_ROTATION_INSTRUCTION_LENGTH, out long cOffset, out byte[] cOriginal, out byte[] cCurrent)
+                && !AllNops(cOriginal) && (cCurrent.SequenceEqual(cOriginal) || AllNops(cCurrent)))
+            {
+                _offset_camrotation = cOffset;
+                _patch_camrotation_disable = cOriginal;
+                _adopted.Add("camera rotation");
+            }
+
+            if (_offset_camreset == 0x0 && TryGet("camreset", 1, out long lOffset, out _, out byte[] lCurrent)
+                && (lCurrent[0] == GameData.PATCH_CAMRESET_LOCKON_DISABLE[0] || lCurrent[0] == GameData.PATCH_CAMRESET_LOCKON_ENABLE[0]))
+            {
+                _offset_camreset = lOffset;
+                _adopted.Add("camera reset");
+            }
+
+            // the FOV pattern was found, so the earlier run's cave isn't jumped to anymore (the game's original
+            // instruction is back): this run made a new cave, free the old one instead of leaking it
+            if (_codeCave_fovmultiplier && _memoryCaveGenerator != null && state.Caves.TryGetValue("fov", out PatchState.CaveEntry oldFov)
+                && oldFov.InstructionAddress == _offset_fovmultiplier && oldFov.OriginalInstruction != null)
+            {
+                byte[] instruction = Current(_offset_fovmultiplier, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH);
+                if (instruction != null && instruction.SequenceEqual(oldFov.OriginalInstruction))
+                {
+                    bool codeFreed = _memoryCaveGenerator.FreeUnusedCave(oldFov.CaveAddress);
+                    bool dataFreed = _memoryCaveGenerator.FreeUnusedCave(oldFov.DataCaveAddress);
+                    LogToFile($"Freed the earlier run's FOV cave: code {codeFreed}, data {dataFreed}");
+                }
+            }
+
+            if (!_codeCave_fovmultiplier && _memoryCaveGenerator != null && state.Caves.TryGetValue("fov", out PatchState.CaveEntry fov)
+                && fov.OriginalInstruction != null && fov.OriginalInstruction.Length == GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH
+                && state.IsInModule(fov.InstructionAddress, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH))
+            {
+                byte[] instruction = Current(fov.InstructionAddress, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH);
+                byte[] caveHead = Current(fov.CaveAddress, GameData.INJECT_FOV_MULTIPLIER_SHELLCODE.Length);
+                if (instruction != null && caveHead != null)
+                {
+                    int pointerOffset = GameData.INJECT_FOV_MULTIPLIER_SHELLCODE_OFFSET;
+                    bool caveIntact = caveHead.Take(pointerOffset).SequenceEqual(GameData.INJECT_FOV_MULTIPLIER_SHELLCODE.Take(pointerOffset))
+                                      && BitConverter.ToInt32(caveHead, pointerOffset) == CaveMath.RipRelative(fov.CaveAddress + pointerOffset, fov.DataCaveAddress);
+                    bool active = instruction.SequenceEqual(CaveMath.JumpWithNops(fov.InstructionAddress, fov.CaveAddress, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH));
+                    bool inactive = instruction.SequenceEqual(fov.OriginalInstruction);
+                    if (caveIntact && (active || inactive))
+                    {
+                        _memoryCaveGenerator.AdoptCaves(_CODECAVE_FOV_MULTIPLIER, fov.InstructionAddress, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH, fov.CaveAddress, fov.OriginalInstruction, active,
+                                                        _DATACAVE_FOV_MULTIPLIER, fov.CaveAddress + pointerOffset, fov.DataCaveAddress);
+                        _offset_fovmultiplier = fov.InstructionAddress;
+                        _codeCave_fovmultiplier = true;
+                        _adopted.Add("FOV");
+                    }
+                }
+            }
+
+            if (_adopted.Count > 0)
+                LogToFile($"Took over from an earlier run: {string.Join(", ", _adopted)}");
         }
 
         /// <summary>
@@ -1034,7 +1376,11 @@ namespace EldenRingFPSUnlockAndMore
             _patch_resolution_enable = null;
             _patch_resolution_disable = null;
             _patch_camrotation_disable = null;
+            _patch_framelock_disable = null;
             _codeCave_fovmultiplier = false;
+            _gameVersion = null;
+            _gameVersionTested = true;
+            _adopted.Clear();
             if (_memoryCaveGenerator != null)
                 _memoryCaveGenerator.ClearCaves();
             _memoryCaveGenerator = null;
@@ -1056,21 +1402,26 @@ namespace EldenRingFPSUnlockAndMore
         /// <summary>
         /// Patch game memory.
         /// </summary>
+        /// <param name="includeGameplay">Also apply the gameplay changes (Runes loss, game speed).</param>
         /// <returns>True if any patch has been applied.</returns>
-        private bool PatchGame()
+        private bool PatchGame(bool includeGameplay = true)
         {
             if (!CanPatchGame())
                 return false;
-            List<bool> results = new List<bool>
+            List<bool> results = new List<bool>();
+            using (new GamePause(_gameProc.Id))
             {
-                PatchFramelock(),
-                PatchFov(),
-                PatchWidescreen(),
-                PatchCamRotation(),
-                PatchCamReset(),
-                PatchDeathPenalty(),
-                PatchGameSpeed()
-            };
+                results.Add(PatchFramelock());
+                results.Add(PatchFov());
+                results.Add(PatchWidescreen());
+                results.Add(PatchCamRotation());
+                results.Add(PatchCamReset());
+                if (includeGameplay)
+                {
+                    results.Add(PatchDeathPenalty());
+                    results.Add(PatchGameSpeed());
+                }
+            }
             if (results.Contains(true))
             {
                 UpdateStatus("game patched!", Brushes.Green);
@@ -1116,8 +1467,8 @@ namespace EldenRingFPSUnlockAndMore
             }
             else
             {
-                float deltaTime = (1000f / 60) / 1000f;
-                WriteBytes(_offset_framelock, BitConverter.GetBytes(deltaTime));
+                // restore the game's own value
+                WriteBytes(_offset_framelock, _patch_framelock_disable ?? BitConverter.GetBytes(1f / 60f));
                 if (_offset_hertzlock != 0x0)
                     WriteBytes(_offset_hertzlock, _patch_hertzlock_disable);
             }
@@ -1463,15 +1814,17 @@ namespace EldenRingFPSUnlockAndMore
         /// <returns></returns>
         private Size GetDpiSafeResolution()
         {
-            IntPtr hwnd = WinAPI.GetDC(IntPtr.Zero);
-            return new Size(WinAPI.GetDeviceCaps(hwnd, WinAPI.DeviceCap.HORZRES), WinAPI.GetDeviceCaps(hwnd, WinAPI.DeviceCap.VERTRES));
-
-            // Requires dpiAware in manifest.
-            //PresentationSource presentationSource = PresentationSource.FromVisual(this);
-            //if (presentationSource == null)
-            //    return new Size(SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
-            //Matrix matrix = presentationSource.CompositionTarget.TransformToDevice;
-            //return new Size(SystemParameters.PrimaryScreenWidth * matrix.M22, SystemParameters.PrimaryScreenHeight * matrix.M11);
+            IntPtr hdc = WinAPI.GetDC(IntPtr.Zero);
+            if (hdc == IntPtr.Zero)
+                return Size.Empty;
+            try
+            {
+                return new Size(WinAPI.GetDeviceCaps(hdc, WinAPI.DeviceCap.HORZRES), WinAPI.GetDeviceCaps(hdc, WinAPI.DeviceCap.VERTRES));
+            }
+            finally
+            {
+                WinAPI.ReleaseDC(IntPtr.Zero, hdc);
+            }
         }
 
         /// <summary>
@@ -1511,7 +1864,12 @@ namespace EldenRingFPSUnlockAndMore
         {
             if (bytes == null || bytes.Length == 0 || lpBaseAddress == 0)
                 return false;
-            return WinAPI.WriteProcessMemory(_gameAccessHwndStatic, lpBaseAddress, bytes, (ulong)bytes.Length, out _);
+            bool written = WinAPI.WriteProcessMemory(_gameAccessHwndStatic, lpBaseAddress, bytes, (ulong)bytes.Length, out IntPtr lpNumberOfBytesWritten) && lpNumberOfBytesWritten.ToInt64() == bytes.Length;
+            if (written)
+                WinAPI.FlushInstructionCache(_gameAccessHwndStatic, lpBaseAddress, new UIntPtr((uint)bytes.Length));
+            else
+                LogToFile($"Couldn't write {bytes.Length} bytes at 0x{lpBaseAddress:X}");
+            return written;
         }
 
         /// <summary>
@@ -1522,29 +1880,6 @@ namespace EldenRingFPSUnlockAndMore
         private static Int64 DereferenceRelativeOffset(Int64 addressToRelativeOffset)
         {
             return addressToRelativeOffset + Read<Int32>(addressToRelativeOffset) + 0x4;
-        }
-
-        /// <summary>
-        /// Returns the command line arguments a process has been started with.
-        /// </summary>
-        /// <param name="proc"></param>
-        /// <returns></returns>
-        private static string GetCommandLineOfProcess(Process proc)
-        {
-            try
-            {
-                using (var searcher = new ManagementObjectSearcher($"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {proc.Id}"))
-                using (var objects = searcher.Get())
-                {
-                    foreach (var obj in objects)
-                        return obj?["CommandLine"]?.ToString() ?? "";
-                }
-            }
-            catch
-            {
-                return string.Empty;
-            }
-            return string.Empty;
         }
 
         /// <summary>
@@ -1594,18 +1929,33 @@ namespace EldenRingFPSUnlockAndMore
         /// <param name="msg">The message to write to file.</param>
         internal static void LogToFile(string msg)
         {
-            string timedMsg = $"[{DateTime.Now:HH:mm:ss}] {msg}";
+            string timedMsg = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}";
             Debug.WriteLine(timedMsg);
-            try
+            if (string.IsNullOrEmpty(_path_logs))
+                return;
+            // called from the UI and the background thread; never show a dialog from here
+            lock (_logLock)
             {
-                using (StreamWriter writer = new StreamWriter(_path_logs, true))
+                try
                 {
-                    writer.WriteLine(timedMsg);
+                    // keep the log small: move a full log to logs.old.log and start over
+                    FileInfo info = new FileInfo(_path_logs);
+                    if (info.Exists && info.Length > LOG_MAX_BYTES)
+                    {
+                        string oldPath = Path.Combine(info.DirectoryName, "logs.old.log");
+                        if (File.Exists(oldPath))
+                            File.Delete(oldPath);
+                        File.Move(_path_logs, oldPath);
+                    }
+                    using (StreamWriter writer = new StreamWriter(_path_logs, true))
+                    {
+                        writer.WriteLine(timedMsg);
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Writing to log file failed: {ex.Message}", APP_NAME);
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Writing to log file failed: {ex.Message}");
+                }
             }
         }
 
@@ -1621,6 +1971,17 @@ namespace EldenRingFPSUnlockAndMore
             tbStatus.Background = ThemeManager.MapStatus(color);
             Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] {text}");
             tbStatus.Text = $"{DateTime.Now:HH:mm:ss} {text}";
+        }
+
+        /// <summary>
+        /// Runs a single patch with the game paused.
+        /// </summary>
+        private void PatchWithGamePaused(Func<bool> patch)
+        {
+            if (!CanPatchGame())
+                return;
+            using (new GamePause(_gameProc.Id))
+                patch();
         }
 
         #region EventHandler
@@ -1727,8 +2088,8 @@ namespace EldenRingFPSUnlockAndMore
         private void BFov0_Click(object sender, RoutedEventArgs e)
         {
             tbFov.Text = "0";
-            if (cbFov.IsChecked == true) 
-                PatchFov();
+            if (cbFov.IsChecked == true)
+                PatchWithGamePaused(PatchFov);
         }
 
         private void BFovLower_Click(object sender, RoutedEventArgs e)
@@ -1736,8 +2097,8 @@ namespace EldenRingFPSUnlockAndMore
             if (Int32.TryParse(tbFov.Text, out int fov) && fov > -91)
             {
                 tbFov.Text = (fov - 5).ToString();
-                if (cbFov.IsChecked == true) 
-                    PatchFov();
+                if (cbFov.IsChecked == true)
+                    PatchWithGamePaused(PatchFov);
             }
         }
 
@@ -1746,8 +2107,8 @@ namespace EldenRingFPSUnlockAndMore
             if (Int32.TryParse(tbFov.Text, out int fov) && fov < 91)
             {
                 tbFov.Text = (fov + 5).ToString();
-                if (cbFov.IsChecked == true) 
-                    PatchFov();
+                if (cbFov.IsChecked == true)
+                    PatchWithGamePaused(PatchFov);
             }
         }
 
@@ -1756,8 +2117,8 @@ namespace EldenRingFPSUnlockAndMore
             if (Int32.TryParse(tbGameSpeed.Text, out int gameSpeed) && gameSpeed > 4)
             {
                 tbGameSpeed.Text = (gameSpeed - 5).ToString();
-                if (cbGameSpeed.IsChecked == true) 
-                    PatchGameSpeed();
+                if (cbGameSpeed.IsChecked == true)
+                    PatchWithGamePaused(PatchGameSpeed);
             }
         }
 
@@ -1766,16 +2127,16 @@ namespace EldenRingFPSUnlockAndMore
             if (Int32.TryParse(tbGameSpeed.Text, out int gameSpeed) && gameSpeed < 995)
             {
                 tbGameSpeed.Text = (gameSpeed + 5).ToString();
-                if (cbGameSpeed.IsChecked == true) 
-                    PatchGameSpeed();
+                if (cbGameSpeed.IsChecked == true)
+                    PatchWithGamePaused(PatchGameSpeed);
             }
         }
 
         private void BGs100_Click(object sender, RoutedEventArgs e)
         {
             tbGameSpeed.Text = "100";
-            if (cbGameSpeed.IsChecked == true) 
-                PatchGameSpeed();
+            if (cbGameSpeed.IsChecked == true)
+                PatchWithGamePaused(PatchGameSpeed);
         }
 
         #endregion
