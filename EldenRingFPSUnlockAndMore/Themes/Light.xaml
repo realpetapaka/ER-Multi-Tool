@@ -5,6 +5,8 @@
     <SolidColorBrush x:Key="Theme.WindowBackground" Color="#FFF9F9F9" />
     <SolidColorBrush x:Key="Theme.ButtonBackground" Color="{x:Static SystemColors.ControlColor}" />
     <SolidColorBrush x:Key="Theme.WarningText" Color="#FFF00000" />
+    <SolidColorBrush x:Key="Theme.CheckOk" Color="#FF1E7B1E" />
+    <SolidColorBrush x:Key="Theme.CheckWarn" Color="#FFB35C00" />
     <SolidColorBrush x:Key="Theme.InfoText" Color="#FF0046FF" />
 
     <!-- status bar colours (same as upstream) -->

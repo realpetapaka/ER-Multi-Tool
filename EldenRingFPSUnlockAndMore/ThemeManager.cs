@@ -33,19 +33,6 @@ namespace EldenRingFPSUnlockAndMore
             return theme == ThemeLight || theme == ThemeDark ? theme : ThemeSystem;
         }
 
-        /// <summary>
-        /// The next choice when cycling: Follow Windows, Dark, Light.
-        /// </summary>
-        internal static string Next(string theme)
-        {
-            switch (Normalize(theme))
-            {
-                case ThemeSystem: return ThemeDark;
-                case ThemeDark: return ThemeLight;
-                default: return ThemeSystem;
-            }
-        }
-
         internal static string DisplayName(string theme)
         {
             switch (Normalize(theme))

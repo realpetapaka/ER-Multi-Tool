@@ -75,13 +75,27 @@ namespace EldenRingFPSUnlockAndMore
 
         public MainWindow()
         {
+            // carry settings over from the previous version (settings are stored per version)
+            try
+            {
+                if (Properties.Settings.Default.UpgradeRequired)
+                {
+                    Properties.Settings.Default.Upgrade();
+                    Properties.Settings.Default.UpgradeRequired = false;
+                    Properties.Settings.Default.Save();
+                }
+            }
+            catch { }
+
             ThemeManager.Apply(Properties.Settings.Default.Theme);
             InitializeComponent();
-            UpdateThemeLabel();
+            rVersion.Text = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}";
+            UpdateThemeIcon();
             SourceInitialized += (s, e) => ApplyTitleBarTheme();
             ThemeManager.ThemeChanged += (s, e) =>
             {
                 ApplyTitleBarTheme();
+                UpdateThemeIcon();
                 if (_lastStatusColor != null)
                     tbStatus.Background = ThemeManager.MapStatus(_lastStatusColor);
             };
@@ -104,9 +118,50 @@ namespace EldenRingFPSUnlockAndMore
             catch { } // older Windows without the attribute
         }
 
-        private void UpdateThemeLabel()
+        /// <summary>
+        /// Shows a moon in dark mode and a sun in light mode.
+        /// </summary>
+        private void UpdateThemeIcon()
         {
-            rTheme.Text = $"Theme: {ThemeManager.DisplayName(Properties.Settings.Default.Theme)}";
+            if (bTheme == null)
+                return;
+            cSun.Visibility = ThemeManager.IsDark ? Visibility.Collapsed : Visibility.Visible;
+            pMoon.Visibility = ThemeManager.IsDark ? Visibility.Visible : Visibility.Collapsed;
+            bTheme.ToolTip = $"Theme: {ThemeManager.DisplayName(Properties.Settings.Default.Theme)}\nClick to switch between dark and light, right-click to follow Windows";
+        }
+
+        /// <summary>
+        /// Runs the display / NVIDIA checks in the background and shows the results.
+        /// </summary>
+        private async void RunDisplayChecks()
+        {
+            hlRecheck.IsEnabled = false;
+            tbChecks.Inlines.Clear();
+            tbChecks.Text = "checking...";
+            string gameName = Properties.Settings.Default.GameName;
+            List<DisplayChecks.CheckResult> results = await Task.Run(() => DisplayChecks.RunAll(gameName));
+
+            tbChecks.Text = string.Empty;
+            tbChecks.Inlines.Clear();
+            for (int i = 0; i < results.Count; i++)
+            {
+                if (i > 0)
+                    tbChecks.Inlines.Add(new System.Windows.Documents.LineBreak());
+                string label;
+                string colorKey;
+                switch (results[i].Status)
+                {
+                    case DisplayChecks.CheckStatus.Ok: label = "OK"; colorKey = "Theme.CheckOk"; break;
+                    case DisplayChecks.CheckStatus.Warn: label = "CHECK"; colorKey = "Theme.CheckWarn"; break;
+                    case DisplayChecks.CheckStatus.Fix: label = "FIX"; colorKey = "Theme.WarningText"; break;
+                    default: label = "NOTE"; colorKey = "Theme.InfoText"; break;
+                }
+                var status = new System.Windows.Documents.Run(label + "  ") { FontWeight = FontWeights.Bold };
+                status.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, colorKey);
+                tbChecks.Inlines.Add(status);
+                tbChecks.Inlines.Add(new System.Windows.Documents.Run(results[i].Text));
+            }
+            hlRecheck.IsEnabled = true;
         }
 
         /// <summary>
@@ -153,6 +208,7 @@ namespace EldenRingFPSUnlockAndMore
             ResetGame();
             bStart.IsEnabled = true;
             bStartSeamless.IsEnabled = true;
+            RunDisplayChecks();
         }
 
         /// <summary>
@@ -1254,11 +1310,22 @@ namespace EldenRingFPSUnlockAndMore
             e.Handled = true;
         }
 
-        private void hlTheme_Click(object sender, RoutedEventArgs e)
+        private void bTheme_Click(object sender, RoutedEventArgs e)
         {
-            Properties.Settings.Default.Theme = ThemeManager.Next(Properties.Settings.Default.Theme);
+            Properties.Settings.Default.Theme = ThemeManager.IsDark ? ThemeManager.ThemeLight : ThemeManager.ThemeDark;
             ThemeManager.Apply(Properties.Settings.Default.Theme);
-            UpdateThemeLabel();
+        }
+
+        private void bTheme_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            Properties.Settings.Default.Theme = ThemeManager.ThemeSystem;
+            ThemeManager.Apply(Properties.Settings.Default.Theme);
+            e.Handled = true;
+        }
+
+        private void hlRecheck_Click(object sender, RoutedEventArgs e)
+        {
+            RunDisplayChecks();
         }
 
         private void bPatch_Click(object sender, RoutedEventArgs e)
