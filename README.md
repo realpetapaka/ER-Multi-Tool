@@ -124,6 +124,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
   * more robust start-up, game path prompt and EAC handling, fixed single-instance check
   * light and dark mode now look the same apart from colours, with a new preview animation and NVIDIA app screenshots in the ReadMe
   * renamed to ER-Multi-Tool (ER-Multi-Tool.exe); settings from earlier versions start fresh
+  * new app icon
 * v1.2.0.0 (2026-12-10)
   * added Seamless Co-op launch button, dark mode and display check
 * v1.1.0.0 (2022-03-22)
