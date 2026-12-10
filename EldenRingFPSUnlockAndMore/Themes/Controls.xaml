@@ -159,6 +159,9 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Theme.LinkHover}" />
             </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Theme.DisabledForeground}" />
+            </Trigger>
         </Style.Triggers>
     </Style>
 

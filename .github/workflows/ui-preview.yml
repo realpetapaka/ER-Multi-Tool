@@ -125,6 +125,8 @@ jobs:
           }
 
           Get-ChildItem $outDir | Format-Table Name, Length
+          $missing = @('dark.png', 'light.png') | Where-Object { -not (Test-Path (Join-Path $outDir $_)) }
+          if ($missing) { Write-Host "::error::Missing screenshots: $($missing -join ', ')"; exit 1 }
           exit 0
 
       - name: Upload screenshots
@@ -133,3 +135,4 @@ jobs:
         with:
           name: ui-screenshots
           path: screenshots/
+          if-no-files-found: error
