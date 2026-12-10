@@ -1,0 +1,206 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace EldenRingFPSUnlockAndMore.Tests
+{
+    [TestClass]
+    public class PatternMatcherTests
+    {
+        [TestMethod]
+        public void FindsAtStart()
+        {
+            Assert.AreEqual(0L, PatternMatcher.IndexOf(new byte[] { 0x48, 0x8B, 0x05, 0x00 }, "48 8B"));
+        }
+
+        [TestMethod]
+        public void FindsAtLastPosition()
+        {
+            Assert.AreEqual(2L, PatternMatcher.IndexOf(new byte[] { 0x00, 0x01, 0xEB, 0xFE }, "EB FE"));
+        }
+
+        [TestMethod]
+        public void FindsWholeBuffer()
+        {
+            Assert.AreEqual(0L, PatternMatcher.IndexOf(new byte[] { 0xC7, 0x43 }, "C7 43"));
+        }
+
+        [TestMethod]
+        public void WildcardsMatchAnything()
+        {
+            byte[] data = { 0x90, 0x80, 0xBB, 0x88, 0x04, 0x00, 0x00, 0x00, 0x44 };
+            Assert.AreEqual(1L, PatternMatcher.IndexOf(data, "80 BB ?? ?? ?? ?? 00 44"));
+        }
+
+        [TestMethod]
+        public void ReturnsMinusOneWhenMissing()
+        {
+            Assert.AreEqual(-1L, PatternMatcher.IndexOf(new byte[] { 0x01, 0x02, 0x03 }, "02 04"));
+            Assert.AreEqual(-1L, PatternMatcher.IndexOf(new byte[] { 0x01 }, "01 02"));
+        }
+
+        [TestMethod]
+        public void RejectsEmptyPattern()
+        {
+            Assert.ThrowsException<ArgumentException>(() => PatternMatcher.IndexOf(new byte[] { 0x01 }, " "));
+        }
+
+        [TestMethod]
+        public void GamePatternsParse()
+        {
+            foreach (string pattern in new[]
+            {
+                "C7 ?? ?? ?? 88 88 3C EB",
+                "89 73 ?? C7 ?? ?? ?? ?? ?? ?? EB ?? 89 73",
+                "EB ?? C7 ?? ?? 3C 00 00 00 C7 ?? ?? 01 00 00 00",
+                "80 BB ?? ?? ?? ?? 00 44 ?? ?? E0 F3 44 ?? ?? ?? ?? ?? ?? ?? 45",
+            })
+            {
+                PatternMatcher.Parse(pattern, out byte[] bytes, out string mask);
+                Assert.AreEqual(bytes.Length, mask.Length);
+            }
+        }
+    }
+
+    [TestClass]
+    public class CaveMathTests
+    {
+        [TestMethod]
+        public void JumpForward()
+        {
+            // E9 rel32 at 0x1000 to 0x2000: rel = 0x2000 - 0x1005
+            Assert.AreEqual(0x0FFB, CaveMath.RelativeJump(0x1000, 0x2000));
+        }
+
+        [TestMethod]
+        public void JumpBackward()
+        {
+            Assert.AreEqual(-0x1005, CaveMath.RelativeJump(0x2000, 0x1000));
+        }
+
+        [TestMethod]
+        public void JumpWithNopsPadsToLength()
+        {
+            byte[] jmp = CaveMath.JumpWithNops(0x7FF700001000, 0x7FF700000000, 7);
+            CollectionAssert.AreEqual(new byte[] { 0xE9, 0xFB, 0xEF, 0xFF, 0xFF, 0x90, 0x90 }, jmp);
+        }
+
+        [TestMethod]
+        public void JumpOutOfRangeThrows()
+        {
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => CaveMath.RelativeJump(0, 0x100000000));
+        }
+
+        [TestMethod]
+        public void FovCaveRoundTrip()
+        {
+            // instruction overwritten with a jump to the cave, the cave ends with a jump back behind the overwritten 7 bytes
+            long instruction = 0x7FF709FD0DF9, cave = 0x7FF6F0000000;
+            int shellcode = 8, overwrite = 7;
+            int toCave = CaveMath.RelativeJump(instruction, cave);
+            Assert.AreEqual(cave, instruction + 5 + toCave);
+            long jumpBack = cave + shellcode + overwrite;
+            int back = CaveMath.RelativeJump(jumpBack, instruction + overwrite);
+            Assert.AreEqual(instruction + overwrite, jumpBack + 5 + back);
+        }
+
+        [TestMethod]
+        public void RipRelativeOperand()
+        {
+            // mulss xmm0,[rip+rel32]: the operand sits at cave+4 and RIP is cave+8 when it executes
+            long cave = 0x10000, data = 0x20000;
+            Assert.AreEqual((int)(data - (cave + 8)), CaveMath.RipRelative(cave + 4, data));
+        }
+    }
+
+    [TestClass]
+    public class PatchChecksTests
+    {
+        [TestMethod]
+        public void DefaultFrameTick()
+        {
+            Assert.IsTrue(PatchChecks.IsDefaultFrameTick(BitConverter.ToSingle(new byte[] { 0x89, 0x88, 0x88, 0x3C }, 0)));
+            Assert.IsTrue(PatchChecks.IsDefaultFrameTick(BitConverter.ToSingle(new byte[] { 0x90, 0x88, 0x88, 0x3C }, 0)));
+            Assert.IsFalse(PatchChecks.IsDefaultFrameTick(1f / 144f));
+            Assert.IsFalse(PatchChecks.IsDefaultFrameTick(float.NaN));
+            Assert.IsFalse(PatchChecks.IsDefaultFrameTick(BitConverter.ToSingle(new byte[] { 0x01, 0x00, 0x00, 0x00 }, 0)));
+        }
+
+        [TestMethod]
+        public void PatchedFrameTick()
+        {
+            Assert.IsTrue(PatchChecks.IsPatchedFrameTick(1f / 30f));
+            Assert.IsTrue(PatchChecks.IsPatchedFrameTick(1f / 360f));
+            Assert.IsFalse(PatchChecks.IsPatchedFrameTick(1f / 10f));
+            Assert.IsFalse(PatchChecks.IsPatchedFrameTick(0f));
+        }
+
+        [TestMethod]
+        public void MovImmDisp8()
+        {
+            Assert.IsTrue(PatchChecks.IsMovImmDisp8(0x43));  // [rbx+disp8]
+            Assert.IsFalse(PatchChecks.IsMovImmDisp8(0x83)); // [rbx+disp32]
+            Assert.IsFalse(PatchChecks.IsMovImmDisp8(0x44)); // SIB byte follows
+            Assert.IsFalse(PatchChecks.IsMovImmDisp8(0x03)); // no displacement
+            Assert.IsFalse(PatchChecks.IsMovImmDisp8(0x4B)); // reg field isn't /0
+        }
+    }
+
+    [TestClass]
+    public class AttachPolicyTests
+    {
+        [TestMethod]
+        public void BlocksGameWithEac()
+        {
+            Assert.IsTrue(AttachPolicy.EacBlocksAttach(true, false, false));
+        }
+
+        [TestMethod]
+        public void AllowsGamesWithoutEac()
+        {
+            Assert.IsFalse(AttachPolicy.EacBlocksAttach(false, false, false));
+            Assert.IsFalse(AttachPolicy.EacBlocksAttach(true, true, false));  // Seamless Co-op
+            Assert.IsFalse(AttachPolicy.EacBlocksAttach(true, false, true));  // started by the tool
+        }
+    }
+
+    [TestClass]
+    public class PatchStateTests
+    {
+        [TestMethod]
+        public void RoundTrip()
+        {
+            PatchState state = new PatchState { ProcessId = 1234, ProcessStartTicks = 638700000000000000, ModuleBase = 0x7FF700000000, ModuleSize = 0x5000000 };
+            state.Patches["deathpenalty"] = new KeyValuePair<long, byte[]>(0x7FF700123456, new byte[] { 0xE8, 0xAA, 0xB6, 0x05, 0x00 });
+            state.Caves["fov"] = new PatchState.CaveEntry { InstructionAddress = 0x7FF700200000, CaveAddress = 0x7FF6F0000000, DataCaveAddress = 0x7FF6F0010000, OriginalInstruction = new byte[] { 0x80, 0xBB, 0x88, 0x04, 0x00, 0x00, 0x00 } };
+
+            PatchState parsed = PatchState.Parse(state.Serialize());
+            Assert.IsNotNull(parsed);
+            Assert.IsTrue(parsed.Matches(1234, 638700000000000000, 0x7FF700000000));
+            Assert.AreEqual(0x5000000L, parsed.ModuleSize);
+            Assert.AreEqual(0x7FF700123456, parsed.Patches["deathpenalty"].Key);
+            CollectionAssert.AreEqual(state.Patches["deathpenalty"].Value, parsed.Patches["deathpenalty"].Value);
+            Assert.AreEqual(0x7FF6F0010000, parsed.Caves["fov"].DataCaveAddress);
+            CollectionAssert.AreEqual(state.Caves["fov"].OriginalInstruction, parsed.Caves["fov"].OriginalInstruction);
+        }
+
+        [TestMethod]
+        public void RejectsBadInput()
+        {
+            Assert.IsNull(PatchState.Parse(null));
+            Assert.IsNull(PatchState.Parse("v2\nprocess=1;2;3;4"));
+            Assert.IsNull(PatchState.Parse("v1\npatch=x;10;ZZ"));
+            Assert.IsNull(PatchState.Parse("v1\nprocess=1;2;3"));
+        }
+
+        [TestMethod]
+        public void ModuleBounds()
+        {
+            PatchState state = new PatchState { ModuleBase = 0x1000, ModuleSize = 0x100 };
+            Assert.IsTrue(state.IsInModule(0x1000, 4));
+            Assert.IsTrue(state.IsInModule(0x10FC, 4));
+            Assert.IsFalse(state.IsInModule(0x10FD, 4));
+            Assert.IsFalse(state.IsInModule(0x0FFF, 1));
+        }
+    }
+}

@@ -5,7 +5,7 @@ A small utility for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-r
 Patches the game's memory while running, does not modify any game files.
 
 ## Download
-**[Get the latest release here](https://github.com/realpetapaka/ER-Multi-Tool/releases)** and download `ER-Multi-Tool.exe`.
+**[Get the latest release here](https://github.com/realpetapaka/ER-Multi-Tool/releases)** and download `ER-Multi-Tool.exe`. Each release also has `ER-Multi-Tool.exe.sha256`; compare it with `Get-FileHash ER-Multi-Tool.exe` in PowerShell. The exe isn't code-signed, so Windows SmartScreen may warn the first time.
 
 Every push is also built on the [Actions page](https://github.com/realpetapaka/ER-Multi-Tool/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
 
@@ -27,7 +27,11 @@ Every push is also built on the [Actions page](https://github.com/realpetapaka/E
 ![ER-Multi-Tool, dark and light mode](docs/preview.webp)
 
 ## Usage
-**Make sure the game is running in offline mode and the AntiCheat (EAC) isn't running.**
+**Make sure the game is running in offline mode and the AntiCheat (EAC) isn't running.** Patching a game protected by EAC can get your account banned, so the patcher refuses to attach while EAC is running, unless it started the game itself (offline, without EAC) or the game runs through Seamless Co-op. Never use it online.
+
+**Game version:** the memory patterns were made for game version 1.02/1.03 (2022). The game is now on 1.17.x and not every feature has been re-tested, see [TESTING.md](TESTING.md). Features that aren't found in your game version are greyed out and listed in the status bar tooltip; an untested game version is shown there too.
+
+**When patches are applied:** on attaching, the patcher applies the ticked frame rate, FOV, widescreen and camera options. Gameplay changes (game speed, Runes loss) are only applied when you click `Patch game`, also in Seamless Co-op where game speed affects your session with other players. Patches stay in the game when you close the patcher; if you open it again while the game runs, it takes over its earlier patches.
 
 The patcher hot-patches memory, so **start it every time you want to use its features**. The graphics setup below only has to be done once: the game enforces VSYNC and forces 60 Hz in fullscreen, so these have to be overridden in the driver.
 
@@ -97,7 +101,9 @@ A global time scale that affects everything equally: timing windows like dodges 
 * 64 bit OS
 
 ## Building
-Use Visual Studio 2022 to build `Release|x64`, or let GitHub Actions build it on every push. Pushing a tag like `v1.2.1.0` builds the exe and publishes it as a GitHub Release.
+Use Visual Studio 2022 to build `Release|x64`, or let GitHub Actions build it on every push to `main` and every pull request. Unit tests for the pattern scanner, code cave maths and the EAC check live in `tests/` (`dotnet test tests/ER-Multi-Tool.Tests/ER-Multi-Tool.Tests.csproj`).
+
+Releases: create a draft release on GitHub with a tag like `v1.2.2` (matching `AssemblyVersion` 1.2.2.0) and publish it when it's ready. Publishing builds the exe from that tag and attaches it with its SHA-256 checksum. Pushing a tag on its own doesn't create a release.
 
 ## Contributing
 Feel free to open an issue or create a pull request at any time
@@ -117,6 +123,17 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 * game speed modification can crash the game in certain cutscenes and NPC interactions
 
 ## Version History
+* v1.2.2 (2026-12-10)
+  * never attaches to or patches a game that may be protected by EAC (answering No on the restart prompt used to patch it anyway)
+  * the frame rate lock is only patched where the game's 1/60 s value is really found, and turning it off restores the game's own value
+  * reopening the patcher while the game runs takes over its earlier patches instead of reporting them as not found
+  * the game is paused for a moment while code is patched, so it can't run a half-written instruction
+  * Runes loss and game speed are no longer applied automatically on attach, click `Patch game` for them
+  * shows when the game version hasn't been tested, and reports when the game's memory can't be read
+  * code caves are no longer writable and executable at the same time
+  * the game is started directly instead of through `cmd.exe`, the log file is capped at 1 MB, `steam_appid.txt` is also cleaned up after a crash
+  * releases are drafts published by hand, with a SHA-256 checksum; unit tests run in CI
+  * the version link now opens [realpetapaka.pages.dev](https://realpetapaka.pages.dev/#)
 * v1.2.1.0 (2026-12-10)
   * fixed crashes when some patterns aren't found (60 Hz lock, Runes loss) and a broken restore of 'Disable camera auto rotate' that could crash the game
   * Cancel on the 'Game is already running' prompt no longer starts the game anyway, and the prompt no longer repeats every 2 seconds

@@ -38,8 +38,23 @@ namespace EldenRingFPSUnlockAndMore
             UInt64 dwSize,
             out IntPtr lpNumberOfBytesWritten);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        internal static extern Boolean FlushInstructionCache(
+            IntPtr hProcess,
+            Int64 lpBaseAddress,
+            UIntPtr dwSize);
+
+        [DllImport("ntdll.dll")]
+        internal static extern Int32 NtSuspendProcess(IntPtr hProcess);
+
+        [DllImport("ntdll.dll")]
+        internal static extern Int32 NtResumeProcess(IntPtr hProcess);
+
         [DllImport("user32.dll")]
         internal static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        internal static extern Int32 ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
         [DllImport("gdi32.dll")]
         internal static extern Int32 GetDeviceCaps(IntPtr hdc, DeviceCap nIndex);
