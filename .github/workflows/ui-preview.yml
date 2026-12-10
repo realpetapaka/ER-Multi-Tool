@@ -1,0 +1,135 @@
+name: UI preview
+
+on:
+  push:
+    branches: [ '**' ]
+    paths:
+      - 'EldenRingFPSUnlockAndMore/**'
+      - '.github/workflows/ui-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build (Release x64)
+        run: msbuild EldenRingFPSUnlockAndMore.sln /t:Build /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+
+      - name: Capture screenshots (dark and light)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PWD 'EldenRingFPSUnlockAndMore/bin/x64/Release/EldenRingFPSUnlockAndMore.exe'
+          $outDir = Join-Path $PWD 'screenshots'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          namespace UiPreview {
+              [StructLayout(LayoutKind.Sequential)]
+              public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+              public static class Native {
+                  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+                  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+                  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+                  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+              }
+          }
+          "@
+          [UiPreview.Native]::SetProcessDPIAware() | Out-Null
+
+          function Save-Capture([int]$x, [int]$y, [int]$w, [int]$h, [string]$path) {
+              if ($w -le 0 -or $h -le 0) { throw "Invalid capture size ${w}x${h}" }
+              $bmp = New-Object System.Drawing.Bitmap $w, $h
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              try {
+                  $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size $w, $h))
+                  $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+              } finally {
+                  $g.Dispose()
+                  $bmp.Dispose()
+              }
+          }
+
+          $regPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+          $themes = [ordered]@{ dark = 0; light = 1 }
+
+          foreach ($theme in $themes.Keys) {
+              Write-Host "=== $theme ==="
+              $p = $null
+              try {
+                  if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+                  New-ItemProperty -Path $regPath -Name 'AppsUseLightTheme' -PropertyType DWord -Value $themes[$theme] -Force | Out-Null
+
+                  $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+
+                  $deadline = (Get-Date).AddSeconds(30)
+                  while ((Get-Date) -lt $deadline) {
+                      $p.Refresh()
+                      if ($p.HasExited) { throw "Process exited early with code $($p.ExitCode)" }
+                      if ($p.MainWindowHandle -ne [IntPtr]::Zero) { break }
+                      Start-Sleep -Milliseconds 500
+                  }
+                  $p.Refresh()
+                  if ($p.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Main window did not appear within 30 s' }
+                  Write-Host "Window: '$($p.MainWindowTitle)'"
+
+                  Start-Sleep -Seconds 8
+                  $p.Refresh()
+                  $hwnd = $p.MainWindowHandle
+
+                  [UiPreview.Native]::SetForegroundWindow($hwnd) | Out-Null
+                  Start-Sleep -Milliseconds 500
+
+                  # Full-screen fallback first, so it exists even if the window rect is wrong.
+                  try {
+                      $sw = [UiPreview.Native]::GetSystemMetrics(0)
+                      $sh = [UiPreview.Native]::GetSystemMetrics(1)
+                      Save-Capture 0 0 $sw $sh (Join-Path $outDir "$theme-full.png")
+                      Write-Host "Saved $theme-full.png (${sw}x${sh})"
+                  } catch {
+                      Write-Host "::warning::Full-screen capture failed for ${theme}: $_"
+                  }
+
+                  $rect = New-Object UiPreview.RECT
+                  if (-not [UiPreview.Native]::GetWindowRect($hwnd, [ref]$rect)) { throw 'GetWindowRect failed' }
+                  $w = $rect.Right - $rect.Left
+                  $h = $rect.Bottom - $rect.Top
+                  Write-Host "Window rect: $($rect.Left),$($rect.Top) ${w}x${h}"
+                  Save-Capture $rect.Left $rect.Top $w $h (Join-Path $outDir "$theme.png")
+                  Write-Host "Saved $theme.png"
+              } catch {
+                  Write-Host "::error::Capture failed for ${theme}: $_"
+              } finally {
+                  if ($p) {
+                      try {
+                          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+                          $p.WaitForExit(15000) | Out-Null
+                      } catch {
+                          Write-Host "::warning::Stopping process failed for ${theme}: $_"
+                      }
+                  }
+                  Get-Process -Name 'EldenRingFPSUnlockAndMore' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                  Start-Sleep -Seconds 2
+              }
+          }
+
+          Get-ChildItem $outDir | Format-Table Name, Length
+          exit 0
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-screenshots
+          path: screenshots/

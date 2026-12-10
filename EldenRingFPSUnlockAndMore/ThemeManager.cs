@@ -79,8 +79,10 @@ namespace EldenRingFPSUnlockAndMore
             };
 
             var merged = app.Resources.MergedDictionaries;
-            foreach (ResourceDictionary old in merged.Where(d => d == _current || (d.Source != null && d.Source.OriginalString.Contains("Themes/"))).ToList())
+            // Remove only the previous palette; Themes/Controls.xaml (the shared control styles) stays.
+            foreach (ResourceDictionary old in merged.Where(d => d == _current || IsPaletteDictionary(d)).ToList())
                 merged.Remove(old);
+            // Added last so the palette is merged after Controls.xaml.
             merged.Add(dict);
             _current = dict;
             IsDark = dark;
@@ -92,6 +94,14 @@ namespace EldenRingFPSUnlockAndMore
             }
 
             ThemeChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        private static bool IsPaletteDictionary(ResourceDictionary d)
+        {
+            string source = d.Source?.OriginalString;
+            return source != null
+                && (source.EndsWith("Themes/Light.xaml", StringComparison.OrdinalIgnoreCase)
+                    || source.EndsWith("Themes/Dark.xaml", StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>
