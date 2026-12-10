@@ -23,6 +23,7 @@ This build: download the latest artifact from the Actions tab.
   * disable losing Runes on death
 * launch the game through Seamless Co-op (this build)
 * dark mode: Follow Windows, Dark or Light (this build)
+* display check for refresh rate and NVIDIA VSync / preferred refresh rate settings (this build)
 
 ## Preview
 [![Elden Ring FPS Unlocker and more](https://user-images.githubusercontent.com/19159295/156041448-ba5e08df-bb5e-4ac7-a8f0-772d8f039f76.png)](#)
@@ -141,8 +142,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 * game speed modification can potentially crash the game in certain cutscenes and NPC interactions, use with caution
 
 ## Version History
-* Seamless build (2026-12-10)
-  * added Seamless Co-op launch button and dark mode
+* v1.2.0.0 (2026-12-10)
+  * added Seamless Co-op launch button, dark mode and display check
 * v1.1.0.0 (2022-03-22)
   * added option to disable camera auto-rotate
   * added option to disable camera reset on lock-on if no target is in range
