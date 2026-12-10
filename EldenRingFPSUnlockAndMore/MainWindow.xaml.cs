@@ -259,7 +259,10 @@ namespace EldenRingFPSUnlockAndMore
                     {
                         _notReadyPid = -1;
                         _notReadySince = DateTime.MinValue;
-                        _restartedAt = DateTime.MinValue; // the game we restarted is gone, a new one may be offered a restart
+                        // the game we restarted is gone, a new one may be offered a restart again; wait a minute
+                        // first, a slow start (UAC, slow disk) can leave a gap before the new process appears
+                        if ((DateTime.Now - _restartedAt).TotalSeconds > 60)
+                            _restartedAt = DateTime.MinValue;
                         // a start that never brought the game up would leave "starting..." forever, errors stay visible
                         if (_lastStatusText == "starting game..." || _lastStatusText == "starting Seamless Co-op...")
                             UpdateStatus("waiting for game...", Brushes.White);
