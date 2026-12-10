@@ -5,9 +5,9 @@ A small utility for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-r
 Patches the game's memory while running, does not modify any game files.
 
 ## Download
-**[Get the latest release here](https://github.com/realpetapaka/er-fps-unlocker-seamless/releases)** and download `ER-Multi-Tool.exe`.
+**[Get the latest release here](https://github.com/realpetapaka/ER-Multi-Tool/releases)** and download `ER-Multi-Tool.exe`.
 
-Every push is also built on the [Actions page](https://github.com/realpetapaka/er-fps-unlocker-seamless/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
+Every push is also built on the [Actions page](https://github.com/realpetapaka/ER-Multi-Tool/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
 
 ## Features
 * does not modify any game files, RAM patches only
