@@ -108,6 +108,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## Credits
 * [uberhalit](https://github.com/uberhalit) for the original Elden Ring FPS Unlocker and more
 * huovnn for their contribution to disable the automatic camera adjustments on movement
+* the icon is cropped from Elden Ring artwork, © FromSoftware / Bandai Namco Entertainment
 
 ## Limitations
 * the game has forced VSYNC, so unlocking the frame rate on a 60 Hz monitor does nothing until VSYNC is disabled in the driver, see Usage
