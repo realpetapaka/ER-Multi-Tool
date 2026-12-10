@@ -21,7 +21,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: EldenRingFPSUnlockAndMore-Seamless
-          path: |
-            EldenRingFPSUnlockAndMore/bin/x64/Release/EldenRingFPSUnlockAndMore.exe
-            EldenRingFPSUnlockAndMore/bin/x64/Release/EldenRingFPSUnlockAndMore.exe.config
+          path: EldenRingFPSUnlockAndMore/bin/x64/Release/EldenRingFPSUnlockAndMore.exe
           if-no-files-found: error
