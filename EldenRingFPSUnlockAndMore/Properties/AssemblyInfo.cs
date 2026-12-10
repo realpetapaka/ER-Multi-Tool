@@ -2,11 +2,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 
-[assembly: AssemblyTitle("EldenRingFPSUnlockAndMore (Seamless)")]
+[assembly: AssemblyTitle("ER-Multi-Tool")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("EldenRingFPSUnlockAndMore (Seamless)")]
+[assembly: AssemblyProduct("ER-Multi-Tool")]
 [assembly: AssemblyCopyright("Copyright © uberhalit 2022")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

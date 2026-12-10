@@ -48,6 +48,7 @@ namespace EldenRingFPSUnlockAndMore
 
         internal const string _SEAMLESS_LAUNCHER = "ersc_launcher.exe";
         internal const string _SEAMLESS_DLL = "ersc.dll";
+        internal const string APP_NAME = "ER-Multi-Tool";
 
         /// <summary>
         /// Path to logs file.
@@ -223,13 +224,13 @@ namespace EldenRingFPSUnlockAndMore
             _instanceMutex = new Mutex(true, "ErFpsUnlockAndMore", out bool isNewInstance);
             if (!isNewInstance)
             {
-                MessageBox.Show("Another instance is already running!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                MessageBox.Show("Another instance is already running!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 Environment.Exit(0);
             }
 
             if (!IsAdministrator())
             {
-                MessageBox.Show("Please run this utility as administrator!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                MessageBox.Show("Please run this utility as administrator!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 Environment.Exit(0);
             }
 
@@ -394,7 +395,7 @@ namespace EldenRingFPSUnlockAndMore
             game.Refresh();
             if (!fromTimer && !game.HasExited && !game.Responding)
             {
-                MessageBoxResult answer = MessageBox.Show("The game isn't responding.\n\nDo you want to close it and start it again?", "Elden Ring FPS Unlocker and more", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                MessageBoxResult answer = MessageBox.Show("The game isn't responding.\n\nDo you want to close it and start it again?", APP_NAME, MessageBoxButton.YesNo, MessageBoxImage.Warning);
                 if (answer != MessageBoxResult.Yes)
                     return GameCheckResult.Cancelled;
                 foreach (Process hung in procList)
@@ -456,7 +457,7 @@ namespace EldenRingFPSUnlockAndMore
                 string message = wrongMode
                     ? "Game is running without Seamless Co-op!\n\nDo you want to close and restart it through Seamless Co-op?\n\n"
                     : "Game is already running!\n\nDo you want to close and restart it in offline mode without EAC" + (seamless ? " through Seamless Co-op" : "") + "?\n\n";
-                MessageBoxResult result = MessageBox.Show(message, "Elden Ring FPS Unlocker and more", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                MessageBoxResult result = MessageBox.Show(message, APP_NAME, MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
                 switch (result)
                 {
                     case MessageBoxResult.No:
@@ -593,7 +594,7 @@ namespace EldenRingFPSUnlockAndMore
             // make sure Seamless Co-op is installed before touching anything
             if (seamless && (!File.Exists(Path.Combine(gamePath, _SEAMLESS_LAUNCHER)) || !File.Exists(Path.Combine(gamePath, "SeamlessCoop", _SEAMLESS_DLL))))
             {
-                MessageBox.Show($"Seamless Co-op not found in:\n{gamePath}\n\nExpected {_SEAMLESS_LAUNCHER} and SeamlessCoop\\{_SEAMLESS_DLL}.", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                MessageBox.Show($"Seamless Co-op not found in:\n{gamePath}\n\nExpected {_SEAMLESS_LAUNCHER} and SeamlessCoop\\{_SEAMLESS_DLL}.", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 UpdateStatus("Seamless Co-op not found...", Brushes.Red);
                 _startup = false;
                 return false;
@@ -606,7 +607,7 @@ namespace EldenRingFPSUnlockAndMore
             }
             catch
             {
-                MessageBox.Show("Couldn't write steam id file!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                MessageBox.Show("Couldn't write steam id file!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 UpdateStatus("couldn't write steam_appid.txt...", Brushes.Red);
                 _startup = false;
                 return false;
@@ -661,7 +662,7 @@ namespace EldenRingFPSUnlockAndMore
                 catch (Exception ex)
                 {
                     LogToFile($"Couldn't start {_SEAMLESS_LAUNCHER}: {ex}");
-                    MessageBox.Show($"Couldn't start {_SEAMLESS_LAUNCHER}: {ex.Message}", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                    MessageBox.Show($"Couldn't start {_SEAMLESS_LAUNCHER}: {ex.Message}", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                     UpdateStatus("Seamless Co-op didn't start...", Brushes.Red);
                     procSeamless.Close();
                     _startup = false;
@@ -727,7 +728,7 @@ namespace EldenRingFPSUnlockAndMore
             Process[] procList = Process.GetProcessesByName(Properties.Settings.Default.GameName);
             if (procList.Length != 1)
             {
-                MessageBox.Show("Couldn't find the game! Start the game without EAC manually.", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                MessageBox.Show("Couldn't find the game! Start the game without EAC manually.", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 return false;
             }
             _gameProc = procList[0];
@@ -768,7 +769,7 @@ namespace EldenRingFPSUnlockAndMore
                 }
                 else
                 {
-                    MessageBox.Show("Couldn't gain access to game process!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                    MessageBox.Show("Couldn't gain access to game process!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                     return false;
                 }
             }
@@ -1354,13 +1355,13 @@ namespace EldenRingFPSUnlockAndMore
         private string PromptForGamePath()
         {
             MessageBox.Show("Couldn't find game installation path!\n\n" +
-                            "Please specify the installation path yourself...", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                            "Please specify the installation path yourself...", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
             string gameExePath = OpenFile("Select eldenring.exe", "C:\\", new[] { "*.exe" }, new[] { "Elden Ring Executable" }, true);
             if (string.IsNullOrEmpty(gameExePath) || !File.Exists(gameExePath))
                 return null;
             if (!IsGameExecutable(gameExePath))
             {
-                MessageBox.Show("Invalid game file!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                MessageBox.Show("Invalid game file!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 return null;
             }
             Properties.Settings.Default.GameName = Path.GetFileNameWithoutExtension(gameExePath);
@@ -1604,7 +1605,7 @@ namespace EldenRingFPSUnlockAndMore
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Writing to log file failed: {ex.Message}", "Elden Ring Fps Unlock And More");
+                MessageBox.Show($"Writing to log file failed: {ex.Message}", APP_NAME);
             }
         }
 
@@ -1687,7 +1688,7 @@ namespace EldenRingFPSUnlockAndMore
                         StartReadingGame();
                         break;
                     case GameCheckResult.AlreadyAttached:
-                        MessageBox.Show("Game is already running without EAC!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show("Game is already running without EAC!", APP_NAME, MessageBoxButton.OK, MessageBoxImage.Information);
                         break;
                     case GameCheckResult.NotRunning:
                         ResetGame();

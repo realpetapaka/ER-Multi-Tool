@@ -1,11 +1,11 @@
-# Elden Ring FPS Unlocker and more
-Personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit) with a Seamless Co-op launch button, dark mode and a display check. All credit for the original tool goes to uberhalit, please star the original repository if you find it useful.
+# ER-Multi-Tool
+ER-Multi-Tool is a personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit) with a Seamless Co-op launch button, dark mode and a display check. All credit for the original tool goes to uberhalit, please star the original repository.
 
 A small utility for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) written in C# that removes the frame rate limit, changes the FOV (Field of View), adds widescreen support, alters game speed and more.
 Patches the game's memory while running, does not modify any game files.
 
 ## Download
-**[Get the latest release here](https://github.com/realpetapaka/er-fps-unlocker-seamless/releases)** and download `EldenRingFPSUnlockAndMore.exe`.
+**[Get the latest release here](https://github.com/realpetapaka/er-fps-unlocker-seamless/releases)** and download `ER-Multi-Tool.exe`.
 
 Every push is also built on the [Actions page](https://github.com/realpetapaka/er-fps-unlocker-seamless/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
 
@@ -24,7 +24,7 @@ Every push is also built on the [Actions page](https://github.com/realpetapaka/e
 * display check for refresh rate and NVIDIA preferred refresh rate (this build)
 
 ## Preview
-![Elden Ring FPS Unlocker and more, dark and light mode](docs/preview.webp)
+![ER-Multi-Tool, dark and light mode](docs/preview.webp)
 
 ## Usage
 **Make sure the game is running in offline mode and the AntiCheat (EAC) isn't running.**
@@ -40,14 +40,14 @@ The patcher hot-patches memory, so **start it every time you want to use its fea
 2. Go to `Graphics -> Program Settings -> Elden Ring` and **set `Vertical Sync` to `Off`**:
    [![NVIDIA app program settings for Elden Ring with Vertical Sync set to Off](docs/nvidia-vsync.png)](#)
    Also make sure `Preferred refresh rate` is `Highest available`. It's set in the NVIDIA Control Panel under `3D Settings -> Manage 3D settings -> Program Settings -> Elden Ring`; the patcher's display check shows its current value.
-3. Start `Elden Ring FPS Unlocker and more` and start the game through one of the start buttons
+3. Start `ER-Multi-Tool` and start the game through one of the start buttons
 4. Set your new refresh rate limit, tick the checkbox and click `Patch game`
 
 ### AMD:
 1. Right click on Desktop -> `Display settings -> Advanced Display Settings -> Display Adapter Properties`, and on the `Monitor` tab **set your monitor to its highest refresh rate**
 2. In Radeon Settings, go to `Gaming -> Elden Ring` (or add it via `Add -> Browse -> Elden Ring`)
 3. **Set `Wait for Vertical Refresh` to `Enhanced Sync`, `Fast Sync` or `Always Off`**, apply and close Radeon Settings
-4. Start `Elden Ring FPS Unlocker and more` and start the game through one of the start buttons
+4. Start `ER-Multi-Tool` and start the game through one of the start buttons
 5. Set your new refresh rate limit, tick the checkbox and click `Patch game`
 
 ### GSYNC (Nvidia), in addition:
@@ -123,6 +123,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
   * features not found in your game version are listed in the status bar tooltip
   * more robust start-up, game path prompt and EAC handling, fixed single-instance check
   * light and dark mode now look the same apart from colours, with a new preview animation and NVIDIA app screenshots in the ReadMe
+  * renamed to ER-Multi-Tool (ER-Multi-Tool.exe); settings from earlier versions start fresh
 * v1.2.0.0 (2026-12-10)
   * added Seamless Co-op launch button, dark mode and display check
 * v1.1.0.0 (2022-03-22)

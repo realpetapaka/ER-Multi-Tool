@@ -75,7 +75,7 @@ namespace EldenRingFPSUnlockAndMore
 
             var dict = new ResourceDictionary
             {
-                Source = new Uri($"pack://application:,,,/EldenRingFPSUnlockAndMore;component/Themes/{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute)
+                Source = new Uri($"/Themes/{(dark ? "Dark" : "Light")}.xaml", UriKind.Relative)
             };
 
             var merged = app.Resources.MergedDictionaries;
