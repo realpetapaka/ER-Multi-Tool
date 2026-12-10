@@ -329,6 +329,31 @@ namespace EldenRingFPSUnlockAndMore
         /// <summary>
         /// Clears all saved caves internally. Does not deactivate nor remove them from memory.
         /// </summary>
+        /// <summary>
+        /// Frees a cave left behind by an earlier run of this tool. Only call this for a cave that no instruction jumps to
+        /// or reads from anymore: an active cave must stay, freeing it while the game runs it would crash the game.
+        /// Refuses anything that isn't the start of a private allocation, so it can never free the game's own memory.
+        /// </summary>
+        /// <param name="lpCaveAddress">The start of the cave.</param>
+        /// <returns>True if the memory was freed.</returns>
+        internal bool FreeUnusedCave(long lpCaveAddress)
+        {
+            if (lpCaveAddress <= 0)
+                return false;
+            if (VirtualQueryEx(_hProcess, new IntPtr(lpCaveAddress), out MEMORY_BASIC_INFORMATION64 mbi, MEMORY_BASIC_INFORMATION64_LENGTH) != MEMORY_BASIC_INFORMATION64_LENGTH)
+                return false;
+            if (mbi.State != MEM_COMMIT || mbi.Type != MEM_PRIVATE || (long)mbi.AllocationBase != lpCaveAddress)
+                return false;
+            if (_codeCaves.Values.Any(c => c.CaveAddress == lpCaveAddress) || _dataCaves.Values.Any(c => c.CaveAddress == lpCaveAddress))
+                return false;
+            if (!VirtualFreeEx(_hProcess, new IntPtr(lpCaveAddress), UIntPtr.Zero, MEM_RELEASE))
+            {
+                MainWindow.LogToFile($"Couldn't free unused cave at 0x{lpCaveAddress:X} in MemoryCaveGenerator()!");
+                return false;
+            }
+            return true;
+        }
+
         internal void ClearCaves()
         {
             _dataCaves.Clear();
@@ -518,6 +543,16 @@ namespace EldenRingFPSUnlockAndMore
         private const uint MEMORYPROTECTION_EXECUTEREADWRITE = 0x40;
         private const int MEMORY_BASIC_INFORMATION64_LENGTH = 48;
         private const int MEM_FREE = 0x10000;
+        private const int MEM_COMMIT = 0x1000;
+        private const int MEM_PRIVATE = 0x20000;
+        private const uint MEM_RELEASE = 0x8000;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool VirtualFreeEx(
+            IntPtr hProcess,
+            IntPtr lpAddress,
+            UIntPtr dwSize,
+            UInt32 dwFreeType);
 
         [DllImport("kernel32.dll", SetLastError = false)]
         private static extern void GetSystemInfo(out SYSTEM_INFO lpSystemInfo);

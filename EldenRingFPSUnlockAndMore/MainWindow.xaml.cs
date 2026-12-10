@@ -900,7 +900,7 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_hertzlock = 0x0;
                 }
 
-                // TODO: widescreen support is untested on current game versions, see TESTING.md
+                // TODO: widescreen isn't found on eldenring.exe 2.7.2.0, needs new patterns, see TESTING.md
                 Size nativeRes = GetDpiSafeResolution();
                 if (nativeRes != Size.Empty && nativeRes.Width > 1)
                 {
@@ -1286,6 +1286,20 @@ namespace EldenRingFPSUnlockAndMore
             {
                 _offset_camreset = lOffset;
                 _adopted.Add("camera reset");
+            }
+
+            // the FOV pattern was found, so the earlier run's cave isn't jumped to anymore (the game's original
+            // instruction is back): this run made a new cave, free the old one instead of leaking it
+            if (_codeCave_fovmultiplier && _memoryCaveGenerator != null && state.Caves.TryGetValue("fov", out PatchState.CaveEntry oldFov)
+                && oldFov.InstructionAddress == _offset_fovmultiplier && oldFov.OriginalInstruction != null)
+            {
+                byte[] instruction = Current(_offset_fovmultiplier, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH);
+                if (instruction != null && instruction.SequenceEqual(oldFov.OriginalInstruction))
+                {
+                    bool codeFreed = _memoryCaveGenerator.FreeUnusedCave(oldFov.CaveAddress);
+                    bool dataFreed = _memoryCaveGenerator.FreeUnusedCave(oldFov.DataCaveAddress);
+                    LogToFile($"Freed the earlier run's FOV cave: code {codeFreed}, data {dataFreed}");
+                }
             }
 
             if (!_codeCave_fovmultiplier && _memoryCaveGenerator != null && state.Caves.TryGetValue("fov", out PatchState.CaveEntry fov)

@@ -55,7 +55,7 @@ namespace EldenRingFPSUnlockAndMore
         /**
             DATA SECTION. All resolutions are listed in memory as <int>width1 <int>height1 <int>width2 <int>height2 ...
             Overwrite an unused one with desired new one. Some glitches, 1920x1080 and 1280x720 works best.
-            TODO: widescreen support is untested on current game versions, see TESTING.md.
+            TODO: not found on eldenring.exe 2.7.2.0 (the scaling pattern has no match), needs new patterns, see TESTING.md.
          */
         internal const string PATTERN_RESOLUTION_DEFAULT = "80 07 00 00 38 04 00 00 00 08 00 00 80 04 00 00"; // 1920x1080
         internal const string PATTERN_RESOLUTION_DEFAULT_720 = "00 05 00 00 D0 02 00 00 A0 05 00 00 2A 03 00 00"; // 1280x720
