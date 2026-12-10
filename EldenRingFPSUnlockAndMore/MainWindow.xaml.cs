@@ -69,6 +69,30 @@ namespace EldenRingFPSUnlockAndMore
         internal readonly BackgroundWorker _bgwScanGame = new BackgroundWorker();
 
         /// <summary>
+        /// Single instance mutex, kept in a field so it isn't garbage collected (and released) while the app runs.
+        /// </summary>
+        private static Mutex _instanceMutex;
+
+        /// <summary>
+        /// True while a game check or game start is in progress, so the timer and the buttons don't run at the same time.
+        /// </summary>
+        private bool _busy = false;
+
+        /// <summary>
+        /// Process id the automatic game check leaves alone (restart declined or reading failed), -1 for none.
+        /// </summary>
+        private int _ignoredPid = -1;
+
+        private enum GameCheckResult
+        {
+            NotRunning,      // no game process
+            Attached,        // opened the game, ready to read it
+            AlreadyAttached, // already attached to this game process
+            Cancelled,       // the user cancelled, do nothing
+            Failed           // something went wrong, already reported
+        }
+
+        /// <summary>
         /// Last status colour requested in code, re-mapped when the theme changes.
         /// </summary>
         private Brush _lastStatusColor;
@@ -174,13 +198,12 @@ namespace EldenRingFPSUnlockAndMore
             if (!Directory.Exists(Path.Combine(local, "EldenRingFPSUnlockAndMore")))
                 Directory.CreateDirectory(Path.Combine(local, "EldenRingFPSUnlockAndMore"));
 
-            var mutex = new Mutex(true, "ErFpsUnlockAndMore", out bool isNewInstance);
+            _instanceMutex = new Mutex(true, "ErFpsUnlockAndMore", out bool isNewInstance);
             if (!isNewInstance)
             {
                 MessageBox.Show("Another instance is already running!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 Environment.Exit(0);
             }
-            GC.KeepAlive(mutex);
 
             if (!IsAdministrator())
             {
@@ -193,14 +216,30 @@ namespace EldenRingFPSUnlockAndMore
 
             _dispatcherTimerGameCheck.Tick += new EventHandler(async (object s, EventArgs a) =>
             {
-                if (_startup)
+                // a message box keeps the timer ticking, so don't start a second check while one is open
+                if (_startup || _busy || _bgwScanGame.IsBusy)
                     return;
-                bool result = await CheckGame();
-                if (result)
+                _busy = true;
+                try
                 {
-                    UpdateStatus("reading game...", Brushes.Orange);
-                    _bgwScanGame.RunWorkerAsync();
-                    _dispatcherTimerGameCheck.Stop();
+                    GameCheckResult result = await CheckGame(false, true);
+                    if (result == GameCheckResult.Attached)
+                        StartReadingGame();
+                    else if (result == GameCheckResult.Failed)
+                    {
+                        // don't retry (and show the same error) every 2 seconds, the start buttons still work
+                        Process failed = Process.GetProcessesByName(Properties.Settings.Default.GameName).FirstOrDefault();
+                        if (failed != null)
+                            _ignoredPid = failed.Id;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogToFile($"Game check failed: {ex}");
+                }
+                finally
+                {
+                    _busy = false;
                 }
             });
             _dispatcherTimerGameCheck.Interval = new TimeSpan(0, 0, 0, 0, 2000);
@@ -223,112 +262,170 @@ namespace EldenRingFPSUnlockAndMore
             ThemeManager.Detach();
 
             // cleanup
+            _dispatcherTimerGameCheck.Stop();
             if (_gameAccessHwnd != IntPtr.Zero)
                 WinAPI.CloseHandle(_gameAccessHwnd);
-            string steamIdPath = Path.Combine(Path.GetDirectoryName(Properties.Settings.Default.GamePath), "steam_appid.txt");
-            if (File.Exists(steamIdPath))
+            try
             {
-                try
+                // GamePath defaults to a directory, only clean up next to a real game executable
+                string gameExePath = Properties.Settings.Default.GamePath;
+                if (!string.IsNullOrEmpty(gameExePath) && File.Exists(gameExePath))
                 {
-                    File.Delete(steamIdPath);
+                    string steamIdPath = Path.Combine(Path.GetDirectoryName(gameExePath), "steam_appid.txt");
+                    if (File.Exists(steamIdPath))
+                        File.Delete(steamIdPath);
                 }
-                catch { }
+            }
+            catch (Exception ex)
+            {
+                LogToFile($"Couldn't delete steam_appid.txt: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Check if game is running, if not start game.
+        /// Starts reading the game's offsets in the background.
         /// </summary>
-        /// <returns>True if the game is responding and running.<returns>
+        private void StartReadingGame()
+        {
+            _dispatcherTimerGameCheck.Stop();
+            if (_bgwScanGame.IsBusy)
+                return;
+            UpdateStatus("reading game...", Brushes.Orange);
+            _bgwScanGame.RunWorkerAsync();
+        }
+
+        /// <summary>
+        /// Check if game is running and runs without EAC, offers to restart it if not.
+        /// </summary>
         /// <param name="seamless">If a restart is chosen, restart through Seamless Co-op instead of vanilla.</param>
-        private async Task<bool> CheckGame(bool seamless = false)
+        /// <param name="fromTimer">True if called by the automatic game check, which leaves an ignored process alone.</param>
+        /// <returns>The result of the check.</returns>
+        private async Task<GameCheckResult> CheckGame(bool seamless = false, bool fromTimer = false)
         {
             // check for game
-            var procList = Process.GetProcessesByName(Properties.Settings.Default.GameName);
-            if (!procList.Any() || procList[0].HasExited) 
-                return false;
+            Process[] procList = Process.GetProcessesByName(Properties.Settings.Default.GameName);
+            if (!procList.Any() || procList[0].HasExited)
+                return GameCheckResult.NotRunning;
+            Process game = procList[0];
+
+            // the user declined to restart this process (or reading it failed), don't ask again
+            if (fromTimer && game.Id == _ignoredPid)
+                return GameCheckResult.Cancelled;
 
             // make sure game isn't in half-dead state
             int timeout = 0;
-            while (!procList[0].Responding)
+            while (!game.Responding)
             {
                 UpdateStatus("game not responding...", Brushes.White);
                 if (timeout > 10000)
                     break;
 
-                procList[0].Refresh();
+                game.Refresh();
                 await Task.Delay(500);
                 timeout += 500;
             }
 
             // check if game is running without EAC
-            //var procArgs = GetCommandLineOfProcess(procList[0]);
-            var eacServices = ServiceController.GetServices().Where(service => service.ServiceName.Contains("EasyAntiCheat")).ToArray();
-            var eacRunning = false;
-            ServiceController sc = null; 
-            foreach (var eacService in eacServices)
-            {
-                sc = new ServiceController(eacService.ServiceName);
-                eacRunning = sc.Status == ServiceControllerStatus.Running ||
-                             sc.Status == ServiceControllerStatus.ContinuePending ||
-                             sc.Status == ServiceControllerStatus.StartPending;
-                if (eacRunning)
-                {
-                    break;
-                }
-            }
-                
-            // a game started through Seamless Co-op (ersc.dll loaded) runs without EAC, no restart needed
-            bool seamlessLoaded = IsSeamlessLoaded(procList[0]);
+            ServiceController eacService = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Contains("EasyAntiCheat") &&
+                                                                                               (s.Status == System.ServiceProcess.ServiceControllerStatus.Running ||
+                                                                                                s.Status == System.ServiceProcess.ServiceControllerStatus.ContinuePending ||
+                                                                                                s.Status == System.ServiceProcess.ServiceControllerStatus.StartPending));
+            bool eacRunning = eacService != null;
 
-            if (eacRunning || (!seamlessLoaded && !File.Exists(Path.Combine(Path.GetDirectoryName(procList[0].MainModule.FileName), "steam_appid.txt"))))
+            // a game started through Seamless Co-op (ersc.dll loaded) runs without EAC, no restart needed
+            bool seamlessLoaded = IsSeamlessLoaded(game);
+            bool appIdExists = File.Exists(Path.Combine(Path.GetDirectoryName(game.MainModule.FileName), "steam_appid.txt"));
+
+            // Seamless Co-op was requested but the game runs vanilla offline
+            bool wrongMode = seamless && !seamlessLoaded && !eacRunning && appIdExists;
+            bool needsRestart = eacRunning || (!seamlessLoaded && !appIdExists) || wrongMode;
+
+            if (needsRestart)
             {
-                // if not prompt the user
-                MessageBoxResult result = MessageBox.Show("Game is already running!\n\n" +
-                                                          "Do you want to close and restart it in offline mode without EAC?\n\n", "Elden Ring FPS Unlocker and more", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                string message = wrongMode
+                    ? "Game is running without Seamless Co-op!\n\nDo you want to close and restart it through Seamless Co-op?\n\n"
+                    : "Game is already running!\n\nDo you want to close and restart it in offline mode without EAC" + (seamless ? " through Seamless Co-op" : "") + "?\n\n";
+                MessageBoxResult result = MessageBox.Show(message, "Elden Ring FPS Unlocker and more", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
                 switch (result)
                 {
-                    case MessageBoxResult.Cancel:
-                        return false;
                     case MessageBoxResult.No:
-                        return await OpenGame();
+                        if (!fromTimer)
+                            _ignoredPid = -1;
+                        return await AttachTo(game);
                     case MessageBoxResult.Yes:
                     {
-                        var filePath = Path.GetDirectoryName(procList[0].MainModule.FileName);
-                        foreach (var proc in procList)
+                        if (!fromTimer)
+                            _ignoredPid = -1;
+                        string filePath = Path.GetDirectoryName(game.MainModule.FileName);
+                        foreach (Process proc in procList)
                         {
-                            proc.Kill();
-                            proc.WaitForExit(3000);
-                            proc.Close();
+                            try
+                            {
+                                proc.Kill();
+                                proc.WaitForExit(3000);
+                            }
+                            catch (Exception ex)
+                            {
+                                LogToFile($"Couldn't close game process: {ex.Message}");
+                            }
+                            finally
+                            {
+                                proc.Close();
+                            }
                         }
                         await Task.Delay(2500);
-                        if (sc != null && sc.Status != ServiceControllerStatus.Stopped && sc.Status != ServiceControllerStatus.StopPending)
-                            sc.Stop();
+                        if (eacService != null)
+                        {
+                            try
+                            {
+                                eacService.Refresh();
+                                if (eacService.Status != System.ServiceProcess.ServiceControllerStatus.Stopped &&
+                                    eacService.Status != System.ServiceProcess.ServiceControllerStatus.StopPending)
+                                    eacService.Stop();
+                            }
+                            catch (Exception ex)
+                            {
+                                LogToFile($"Couldn't stop EAC service: {ex.Message}");
+                            }
+                        }
                         await Task.Delay(2500);
-                        await SafeStartGame(filePath, seamless);
-                        return await OpenGame();
+                        ResetGame();
+                        if (!await SafeStartGame(filePath, seamless))
+                            return GameCheckResult.Failed;
+                        return await OpenGame() ? GameCheckResult.Attached : GameCheckResult.Failed;
                     }
+                    default: // Cancel or closed: leave this process alone
+                        _ignoredPid = game.Id;
+                        return GameCheckResult.Cancelled;
                 }
             }
-            else
+
+            return await AttachTo(game);
+        }
+
+        /// <summary>
+        /// Attaches to a game process that runs without EAC.
+        /// </summary>
+        /// <param name="game">The game process.</param>
+        /// <returns>The result of the attach attempt.</returns>
+        private async Task<GameCheckResult> AttachTo(Process game)
+        {
+            if (_gameProc != null && _gameProc.Id == game.Id && (_running || _bgwScanGame.IsBusy))
+                return GameCheckResult.AlreadyAttached;
+            if (_gameProc != null && _gameProc.Id != game.Id)
+                ResetGame(); // stale attachment to an old process
+
+            if (!game.Responding)
+                await Task.Delay(2500);
+            if (game.HasExited)
             {
-                if (_gameProc != null && _gameProc.Id == procList[0].Id)
-                {
-                    MessageBox.Show("Game is already running without EAC!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return true;
-                }
-                if (!procList[0].Responding)
-                    await Task.Delay(2500);
-                if (procList[0].HasExited)
-                {
-                    await Task.Delay(500);
-                    return false;
-                }
-                procList[0].Refresh();
-                if (procList[0].Responding && !procList[0].HasExited)
-                    return await OpenGame();
+                await Task.Delay(500);
+                return GameCheckResult.NotRunning;
             }
-            return false;
+            game.Refresh();
+            if (game.Responding && !game.HasExited)
+                return await OpenGame() ? GameCheckResult.Attached : GameCheckResult.Failed;
+            return GameCheckResult.Failed;
         }
 
         /// <summary>
@@ -336,7 +433,8 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         /// <param name="path">Optional game folder.</param>
         /// <param name="seamless">Start through Seamless Co-op's ersc_launcher.exe instead of the vanilla executable.</param>
-        private async Task SafeStartGame(string path = null, bool seamless = false)
+        /// <returns>True if the game came up.</returns>
+        private async Task<bool> SafeStartGame(string path = null, bool seamless = false)
         {
             _startup = true;
             UpdateStatus("starting game...", Brushes.Orange);
@@ -362,9 +460,14 @@ namespace EldenRingFPSUnlockAndMore
             }
             else
             {
-                var fileInfo = FileVersionInfo.GetVersionInfo(gameExePath);
-                if (!fileInfo.FileDescription.ToLower().Contains(GameData.PROCESS_DESCRIPTION))
+                if (!IsGameExecutable(gameExePath))
                     gameExePath = PromptForGamePath();
+            }
+            if (gameExePath == null)
+            {
+                UpdateStatus("game not found...", Brushes.Red);
+                _startup = false;
+                return false;
             }
             Properties.Settings.Default.GamePath = gameExePath;
             gamePath = Path.GetDirectoryName(gameExePath);
@@ -375,7 +478,7 @@ namespace EldenRingFPSUnlockAndMore
                 MessageBox.Show($"Seamless Co-op not found in:\n{gamePath}\n\nExpected {_SEAMLESS_LAUNCHER} and SeamlessCoop\\{_SEAMLESS_DLL}.", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
                 UpdateStatus("Seamless Co-op not found...", Brushes.Red);
                 _startup = false;
-                return;
+                return false;
             }
 
             // create steam_appid
@@ -386,7 +489,9 @@ namespace EldenRingFPSUnlockAndMore
             catch
             {
                 MessageBox.Show("Couldn't write steam id file!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
-                Environment.Exit(0);
+                UpdateStatus("couldn't write steam_appid.txt...", Brushes.Red);
+                _startup = false;
+                return false;
             }
 
             // start steam
@@ -395,19 +500,26 @@ namespace EldenRingFPSUnlockAndMore
                 Process[] procList = Process.GetProcessesByName("steam");
                 if (procList.Length == 0)
                 {
-                    ProcessStartInfo siSteam = new ProcessStartInfo
+                    try
                     {
-                        WindowStyle = ProcessWindowStyle.Minimized,
-                        Verb = "open",
-                        FileName = "steam://open/console",
-                    };
-                    Process procSteam = new Process
+                        ProcessStartInfo siSteam = new ProcessStartInfo
+                        {
+                            WindowStyle = ProcessWindowStyle.Minimized,
+                            Verb = "open",
+                            FileName = "steam://open/console",
+                        };
+                        Process procSteam = new Process
+                        {
+                            StartInfo = siSteam
+                        };
+                        procSteam.Start();
+                        await WaitForProgram("steam", 6000);
+                        await Task.Delay(4000);
+                    }
+                    catch (Exception ex)
                     {
-                        StartInfo = siSteam
-                    };
-                    procSteam.Start();
-                    await WaitForProgram("steam", 6000);
-                    await Task.Delay(4000);
+                        LogToFile($"Couldn't start Steam: {ex.Message}");
+                    }
                 }
             }
 
@@ -424,7 +536,19 @@ namespace EldenRingFPSUnlockAndMore
                         UseShellExecute = true
                     }
                 };
-                procSeamless.Start();
+                try
+                {
+                    procSeamless.Start();
+                }
+                catch (Exception ex)
+                {
+                    LogToFile($"Couldn't start {_SEAMLESS_LAUNCHER}: {ex}");
+                    MessageBox.Show($"Couldn't start {_SEAMLESS_LAUNCHER}: {ex.Message}", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                    UpdateStatus("Seamless Co-op didn't start...", Brushes.Red);
+                    procSeamless.Close();
+                    _startup = false;
+                    return false;
+                }
                 bool seamlessUp = await WaitForSeamlessGame(90000);
                 procSeamless.Close();
                 if (!seamlessUp)
@@ -435,7 +559,7 @@ namespace EldenRingFPSUnlockAndMore
                 else
                     await Task.Delay(4000);
                 _startup = false;
-                return;
+                return seamlessUp;
             }
 
             // start the game
@@ -451,11 +575,24 @@ namespace EldenRingFPSUnlockAndMore
             {
                 StartInfo = siGame
             };
-            procGameStarter.Start();
-            await WaitForProgram(Properties.Settings.Default.GameName, 10000);
+            try
+            {
+                procGameStarter.Start();
+            }
+            catch (Exception ex)
+            {
+                // e.g. the UAC prompt was declined; without this _startup would stay true and block the game check
+                LogToFile($"Couldn't start the game: {ex}");
+                UpdateStatus("couldn't start game...", Brushes.Red);
+                procGameStarter.Close();
+                _startup = false;
+                return false;
+            }
+            bool started = await WaitForProgram(Properties.Settings.Default.GameName, 10000);
             await Task.Delay(4000);
             procGameStarter.Close();
             _startup = false;
+            return started;
         }
 
         /// <summary>
@@ -474,17 +611,34 @@ namespace EldenRingFPSUnlockAndMore
             }
             _gameProc = procList[0];
 
+            // close a handle left over from a previous attempt
+            if (_gameAccessHwnd != IntPtr.Zero)
+            {
+                WinAPI.CloseHandle(_gameAccessHwnd);
+                _gameAccessHwnd = IntPtr.Zero;
+                _gameAccessHwndStatic = IntPtr.Zero;
+            }
+
             // open game
             _gameHwnd = _gameProc.MainWindowHandle;
             _gameAccessHwnd = WinAPI.OpenProcess(WinAPI.PROCESS_ALL_ACCESS, false, (uint)_gameProc.Id);
             _gameAccessHwndStatic = _gameAccessHwnd;
-            if (_gameHwnd == IntPtr.Zero || _gameAccessHwnd == IntPtr.Zero || _gameProc.MainModule.BaseAddress == IntPtr.Zero)
+            long baseAddress = 0;
+            try
+            {
+                baseAddress = _gameProc.MainModule.BaseAddress.ToInt64();
+            }
+            catch (Exception ex)
+            {
+                LogToFile($"MainModule unavailable: {ex.Message}");
+            }
+            if (_gameHwnd == IntPtr.Zero || _gameAccessHwnd == IntPtr.Zero || baseAddress == 0)
             {
                 UpdateStatus("no game access...", Brushes.Red);
                 LogToFile($"Process: {_gameProc.ProcessName} - {_gameProc.MainWindowTitle}");
-                LogToFile($"hWnd: {_gameHwnd:X}");
-                LogToFile($"Access hWnd: {_gameAccessHwnd}:X");
-                LogToFile($"BaseAddress: {_gameProc.MainModule.BaseAddress:X}");
+                LogToFile($"hWnd: {_gameHwnd.ToInt64():X}");
+                LogToFile($"Access hWnd: {_gameAccessHwnd.ToInt64():X}");
+                LogToFile($"BaseAddress: {baseAddress:X}");
                 LogToFile($"Responding: {_gameProc.Responding}");
                 if (!retry)
                 {
@@ -506,199 +660,227 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         private void ReadGame(object sender, DoWorkEventArgs doWorkEventArgs)
         {
+            _codeCave_fovmultiplier = false;
+            _patch_camrotation_disable = null;
+            _patch_resolution_disable = null;
+
             PatternScan patternScan = new PatternScan(_gameAccessHwnd, _gameProc.MainModule);
-            _memoryCaveGenerator = new MemoryCaveGenerator(_gameAccessHwnd, _gameProc.MainModule.BaseAddress.ToInt64());
-
-            _offset_framelock = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK) + GameData.PATTERN_FRAMELOCK_OFFSET;
-            Debug.WriteLine($"fFrameTick found at: 0x{_offset_framelock:X}");
-            if (!IsValidAddress(_offset_framelock))
+            try
             {
-                _offset_framelock = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK_FUZZY) + GameData.PATTERN_FRAMELOCK_OFFSET_FUZZY;
+                _memoryCaveGenerator = new MemoryCaveGenerator(_gameAccessHwnd, _gameProc.MainModule.BaseAddress.ToInt64());
+
+                _offset_framelock = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK) + GameData.PATTERN_FRAMELOCK_OFFSET;
+                Debug.WriteLine($"fFrameTick found at: 0x{_offset_framelock:X}");
                 if (!IsValidAddress(_offset_framelock))
-                    _offset_framelock = 0x0;
-            }
+                {
+                    _offset_framelock = patternScan.FindPattern(GameData.PATTERN_FRAMELOCK_FUZZY) + GameData.PATTERN_FRAMELOCK_OFFSET_FUZZY;
+                    if (!IsValidAddress(_offset_framelock))
+                        _offset_framelock = 0x0;
+                }
 
-            _offset_hertzlock = patternScan.FindPattern(GameData.PATTERN_HERTZLOCK) + GameData.PATTERN_HERTZLOCK_OFFSET;
-            Debug.WriteLine($"HertzLock found at: 0x{_offset_hertzlock:X}");
-            if (!IsValidAddress(_offset_hertzlock))
-                _offset_hertzlock = 0x0;
-            else
-            {
-                _patch_hertzlock_disable = new byte[GameData.PATCH_HERTZLOCK_INSTRUCTION_LENGTH];
-                if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_hertzlock, _patch_hertzlock_disable, GameData.PATCH_HERTZLOCK_INSTRUCTION_LENGTH, out _))
+                _offset_hertzlock = patternScan.FindPattern(GameData.PATTERN_HERTZLOCK) + GameData.PATTERN_HERTZLOCK_OFFSET;
+                Debug.WriteLine($"HertzLock found at: 0x{_offset_hertzlock:X}");
+                if (!IsValidAddress(_offset_hertzlock))
                     _offset_hertzlock = 0x0;
-            }
-
-            Size nativeRes = GetDpiSafeResolution();
-            if (nativeRes != Size.Empty && nativeRes.Width > 1)
-            {
-                Debug.WriteLine($"Native Res:{nativeRes.Width}x{nativeRes.Height}");
-                _patch_resolution_enable = new byte[8];
-                Buffer.BlockCopy(BitConverter.GetBytes((Int32)nativeRes.Width), 0, _patch_resolution_enable, 0, 4);
-                Buffer.BlockCopy(BitConverter.GetBytes((Int32)nativeRes.Height), 0, _patch_resolution_enable, 4, 4);
-                _offset_resolution = patternScan.FindPattern(nativeRes.Width < 1080 ? GameData.PATTERN_RESOLUTION_DEFAULT_720 : GameData.PATTERN_RESOLUTION_DEFAULT);
-                Debug.WriteLine($"pResolution found at: 0x{_offset_resolution:X}");
-                if (!IsValidAddress(_offset_resolution))
-                    _offset_resolution = 0x0;
                 else
                 {
-                    _offset_resolution_scaling_fix = patternScan.FindPattern(GameData.PATTERN_RESOLUTION_SCALING_FIX) + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET;
-                    Debug.WriteLine($"resolution scaling found at: 0x{_offset_resolution_scaling_fix:X}");
-                    if (!IsValidAddress(_offset_resolution_scaling_fix))
+                    _patch_hertzlock_disable = new byte[GameData.PATCH_HERTZLOCK_INSTRUCTION_LENGTH];
+                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_hertzlock, _patch_hertzlock_disable, GameData.PATCH_HERTZLOCK_INSTRUCTION_LENGTH, out _))
+                        _offset_hertzlock = 0x0;
+                }
+
+                Size nativeRes = GetDpiSafeResolution();
+                if (nativeRes != Size.Empty && nativeRes.Width > 1)
+                {
+                    Debug.WriteLine($"Native Res:{nativeRes.Width}x{nativeRes.Height}");
+                    _patch_resolution_enable = new byte[8];
+                    Buffer.BlockCopy(BitConverter.GetBytes((Int32)nativeRes.Width), 0, _patch_resolution_enable, 0, 4);
+                    Buffer.BlockCopy(BitConverter.GetBytes((Int32)nativeRes.Height), 0, _patch_resolution_enable, 4, 4);
+                    _offset_resolution = patternScan.FindPattern(nativeRes.Width < 1080 ? GameData.PATTERN_RESOLUTION_DEFAULT_720 : GameData.PATTERN_RESOLUTION_DEFAULT);
+                    Debug.WriteLine($"pResolution found at: 0x{_offset_resolution:X}");
+                    if (!IsValidAddress(_offset_resolution))
                         _offset_resolution = 0x0;
                     else
                     {
-                        _patch_resolution_disable = new byte[8];
-                        if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_resolution, _patch_resolution_disable, 8, out _))
+                        _offset_resolution_scaling_fix = patternScan.FindPattern(GameData.PATTERN_RESOLUTION_SCALING_FIX) + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET;
+                        Debug.WriteLine($"resolution scaling found at: 0x{_offset_resolution_scaling_fix:X}");
+                        if (!IsValidAddress(_offset_resolution_scaling_fix))
                             _offset_resolution = 0x0;
+                        else
+                        {
+                            _patch_resolution_disable = new byte[8];
+                            if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_resolution, _patch_resolution_disable, 8, out _))
+                                _offset_resolution = 0x0;
+                        }
                     }
                 }
-            }
 
-            _offset_fovmultiplier = patternScan.FindPattern(GameData.PATTERN_FOV_MULTIPLIER) + GameData.PATTERN_FOV_MULTIPLIER_OFFSET;
-            Debug.WriteLine($"pFovMultiplier found at: 0x{_offset_fovmultiplier:X}");
-            if (!IsValidAddress(_offset_fovmultiplier))
-                _offset_fovmultiplier = 0x0;
-            else
-            {
-                if (_memoryCaveGenerator.CreateNewCodeCave(_CODECAVE_FOV_MULTIPLIER, _offset_fovmultiplier, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH, GameData.INJECT_FOV_MULTIPLIER_SHELLCODE, true))
+                _offset_fovmultiplier = patternScan.FindPattern(GameData.PATTERN_FOV_MULTIPLIER) + GameData.PATTERN_FOV_MULTIPLIER_OFFSET;
+                Debug.WriteLine($"pFovMultiplier found at: 0x{_offset_fovmultiplier:X}");
+                if (!IsValidAddress(_offset_fovmultiplier))
+                    _offset_fovmultiplier = 0x0;
+                else
                 {
-                    Debug.WriteLine($"pFovMultiplier code cave at: 0x{_memoryCaveGenerator.GetCodeCaveAddressByName(_CODECAVE_FOV_MULTIPLIER):X}");
-                    if (_memoryCaveGenerator.CreateNewDataCave(_DATACAVE_FOV_MULTIPLIER, _memoryCaveGenerator.GetCodeCaveAddressByName(_CODECAVE_FOV_MULTIPLIER) + GameData.INJECT_FOV_MULTIPLIER_SHELLCODE_OFFSET, BitConverter.GetBytes(1.0f), PointerStyle.dwRelative))
+                    if (_memoryCaveGenerator.CreateNewCodeCave(_CODECAVE_FOV_MULTIPLIER, _offset_fovmultiplier, GameData.INJECT_FOV_MULTIPLIER_OVERWRITE_LENGTH, GameData.INJECT_FOV_MULTIPLIER_SHELLCODE, true))
                     {
-                        Debug.WriteLine($"pFovMultiplier data cave at: 0x{_memoryCaveGenerator.GetDataCaveAddressByName(_DATACAVE_FOV_MULTIPLIER):X}");
-                        if (_memoryCaveGenerator.ActivateDataCaveByName(_DATACAVE_FOV_MULTIPLIER))
-                            _codeCave_fovmultiplier = true;
+                        Debug.WriteLine($"pFovMultiplier code cave at: 0x{_memoryCaveGenerator.GetCodeCaveAddressByName(_CODECAVE_FOV_MULTIPLIER):X}");
+                        if (_memoryCaveGenerator.CreateNewDataCave(_DATACAVE_FOV_MULTIPLIER, _memoryCaveGenerator.GetCodeCaveAddressByName(_CODECAVE_FOV_MULTIPLIER) + GameData.INJECT_FOV_MULTIPLIER_SHELLCODE_OFFSET, BitConverter.GetBytes(1.0f), PointerStyle.dwRelative))
+                        {
+                            Debug.WriteLine($"pFovMultiplier data cave at: 0x{_memoryCaveGenerator.GetDataCaveAddressByName(_DATACAVE_FOV_MULTIPLIER):X}");
+                            if (_memoryCaveGenerator.ActivateDataCaveByName(_DATACAVE_FOV_MULTIPLIER))
+                                _codeCave_fovmultiplier = true;
+                        }
                     }
                 }
-            }
 
-            long ref_lpTimeRelated = patternScan.FindPattern(GameData.PATTERN_TIMESCALE) + GameData.PATTERN_TIMESCALE_OFFSET;
-            Debug.WriteLine($"ref_lpTimeRelated found at: 0x{ref_lpTimeRelated:X}");
-            if (IsValidAddress(ref_lpTimeRelated))
-            {
-                long lpTimescaleManager = DereferenceRelativeOffset(ref_lpTimeRelated);
-                Debug.WriteLine($"lpTimescaleManager found at: 0x{lpTimescaleManager:X}");
-                if (IsValidAddress(lpTimescaleManager))
+                long ref_lpTimeRelated = patternScan.FindPattern(GameData.PATTERN_TIMESCALE) + GameData.PATTERN_TIMESCALE_OFFSET;
+                Debug.WriteLine($"ref_lpTimeRelated found at: 0x{ref_lpTimeRelated:X}");
+                if (IsValidAddress(ref_lpTimeRelated))
                 {
-                    _offset_timescale = Read<Int64>(lpTimescaleManager) + Read<Int32>(ref_lpTimeRelated + GameData.PATTERN_TIMESCALE_POINTER_OFFSET);
-                    Debug.WriteLine($"fTimescale found at: 0x{_offset_timescale:X}");
-                    if (!IsValidAddress(_offset_timescale))
-                        _offset_timescale = 0x0;
+                    long lpTimescaleManager = DereferenceRelativeOffset(ref_lpTimeRelated);
+                    Debug.WriteLine($"lpTimescaleManager found at: 0x{lpTimescaleManager:X}");
+                    if (IsValidAddress(lpTimescaleManager))
+                    {
+                        _offset_timescale = Read<Int64>(lpTimescaleManager) + Read<Int32>(ref_lpTimeRelated + GameData.PATTERN_TIMESCALE_POINTER_OFFSET);
+                        Debug.WriteLine($"fTimescale found at: 0x{_offset_timescale:X}");
+                        if (!IsValidAddress(_offset_timescale))
+                            _offset_timescale = 0x0;
+                    }
                 }
-            }
 
-            _offset_deathpenalty = patternScan.FindPattern(GameData.PATTERN_DEATHPENALTY) + GameData.PATTERN_DEATHPENALTY_OFFSET;
-            Debug.WriteLine($"death penalty found at: 0x{_offset_deathpenalty:X}");
-            if (!IsValidAddress(_offset_deathpenalty))
-                _offset_fovmultiplier = 0x0;
-            else 
-            {
-                _patch_deathpenalty_disable = new byte[GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH];
-                if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_deathpenalty, _patch_deathpenalty_disable, GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out _))
+                _offset_deathpenalty = patternScan.FindPattern(GameData.PATTERN_DEATHPENALTY) + GameData.PATTERN_DEATHPENALTY_OFFSET;
+                Debug.WriteLine($"death penalty found at: 0x{_offset_deathpenalty:X}");
+                if (!IsValidAddress(_offset_deathpenalty))
                     _offset_deathpenalty = 0x0;
-            }
+                else 
+                {
+                    _patch_deathpenalty_disable = new byte[GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH];
+                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_deathpenalty, _patch_deathpenalty_disable, GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out _))
+                        _offset_deathpenalty = 0x0;
+                }
 
-            _offset_camrotation = patternScan.FindPattern(GameData.PATTERN_CAMERA_ROTATION) + GameData.PATTERN_CAMERA_ROTATION_OFFSET;
-            Debug.WriteLine($"cam rotation found at: 0x{_offset_camrotation:X}");
-            if (!IsValidAddress(_offset_camrotation))
-                _offset_camrotation = 0x0;
-            else
-            {
-                _patch_camrotation_disable = new byte[GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH];
-                if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_camrotation, _patch_camrotation_disable, GameData.PATCH_CAMERA_ROTATION_INSTRUCTION_LENGTH, out _))
+                _offset_camrotation = patternScan.FindPattern(GameData.PATTERN_CAMERA_ROTATION) + GameData.PATTERN_CAMERA_ROTATION_OFFSET;
+                Debug.WriteLine($"cam rotation found at: 0x{_offset_camrotation:X}");
+                if (!IsValidAddress(_offset_camrotation))
                     _offset_camrotation = 0x0;
+                else
+                {
+                    _patch_camrotation_disable = new byte[GameData.PATCH_CAMERA_ROTATION_INSTRUCTION_LENGTH];
+                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_camrotation, _patch_camrotation_disable, GameData.PATCH_CAMERA_ROTATION_INSTRUCTION_LENGTH, out _))
+                        _offset_camrotation = 0x0;
+                }
+
+                _offset_camreset = patternScan.FindPattern(GameData.PATTERN_CAMRESET_LOCKON) + GameData.PATTERN_CAMRESET_LOCKON_OFFSET;
+                Debug.WriteLine($"cam reset found at: 0x{_offset_camreset:X}");
+                if (!IsValidAddress(_offset_camreset))
+                    _offset_camreset = 0x0;
             }
-
-            _offset_camreset = patternScan.FindPattern(GameData.PATTERN_CAMRESET_LOCKON) + GameData.PATTERN_CAMRESET_LOCKON_OFFSET;
-            Debug.WriteLine($"cam reset found at: 0x{_offset_camreset:X}");
-            if (!IsValidAddress(_offset_camreset))
-                _offset_camreset = 0x0;
-
-            patternScan.Dispose();
+            finally
+            {
+                patternScan.Dispose();
+            }
         }
 
         /// <summary>
         /// All game data has been read.
         /// </summary>
-        private void OnReadGameFinish(object sender, RunWorkerCompletedEventArgs runWorkerCompletedEventArgs)
+        private void OnReadGameFinish(object sender, RunWorkerCompletedEventArgs e)
         {
-            UpdateStatus("ready...", Brushes.Green);
+            if (e.Error != null)
+            {
+                LogToFile($"Reading game failed: {e.Error}");
+                int pid = _gameProc?.Id ?? -1;
+                ResetGame();
+                _ignoredPid = pid; // don't retry this process over and over
+                UpdateStatus("reading game failed, see log...", Brushes.Red);
+                return;
+            }
+
+            List<string> missing = new List<string>();
             if (_offset_framelock == 0x0)
             {
-                UpdateStatus("frame tick not found...", Brushes.Red);
                 LogToFile("frame tick not found...");
+                missing.Add("frame rate lock");
                 cbFramelock.IsEnabled = false;
             }
 
             if (_offset_hertzlock == 0x0)
             {
-                UpdateStatus("hertz lock not found...", Brushes.Red);
                 LogToFile("hertz lock not found...");
+                missing.Add("60 Hz lock (hertz)");
             }
 
             if (_offset_fovmultiplier == 0x0 || !_codeCave_fovmultiplier)
             {
-                UpdateStatus("FOV multiplier not found...", Brushes.Red);
                 LogToFile("FOV multiplier not found...");
+                missing.Add("FOV");
                 cbFov.IsEnabled = false;
             }
 
             if (_offset_resolution == 0x0)
             {
-                UpdateStatus("resolution not found...", Brushes.Red);
                 LogToFile("resolution not found...");
+                missing.Add("widescreen");
                 cbAddWidescreen.IsEnabled = false;
             }
 
             if (_offset_deathpenalty == 0x0)
             {
-                UpdateStatus("death penalty not found...", Brushes.Red);
                 LogToFile("death penalty not found...");
+                missing.Add("Runes loss");
                 cbDeathPenalty.IsEnabled = false;
             }
 
             if (_offset_camrotation == 0x0)
             {
-                UpdateStatus("cam rotation not found...", Brushes.Red);
                 LogToFile("cam rotation not found...");
+                missing.Add("camera rotation");
                 cbCamRotation.IsEnabled = false;
             }
 
             if (_offset_camreset == 0x0)
             {
-                UpdateStatus("cam reset not found...", Brushes.Red);
                 LogToFile("cam reset not found...");
+                missing.Add("camera reset");
                 cbCamLockReset.IsEnabled = false;
             }
 
             if (_offset_timescale == 0x0)
             {
-                UpdateStatus("time scale not found...", Brushes.Red);
                 LogToFile("time scale not found...");
+                missing.Add("game speed");
                 cbGameSpeed.IsEnabled = false;
             }
 
             bPatch.IsEnabled = true;
             _running = true;
-            PatchGame();
+            bool patched = PatchGame();
+            if (missing.Count > 0)
+            {
+                UpdateStatus($"{(patched ? "game patched" : "ready")}, {missing.Count} not found (hover)", Brushes.Orange);
+                tbStatus.ToolTip = "Not found in this game version:\n" + string.Join("\n", missing);
+            }
+            else if (!patched)
+                UpdateStatus("ready...", Brushes.Green);
         }
 
         /// <summary>
-        /// Determines whether everything is ready for patching. If not, resets the game data.
+        /// Determines whether everything is ready for patching. If the game has exited, resets the game data.
         /// </summary>
         /// <returns>True if we can patch game, false otherwise.</returns>
         private bool CanPatchGame()
         {
-            if (!_running) 
+            if (!_running || _gameProc == null)
                 return false;
 
+            // don't reset just because the game isn't responding for a moment (loading screens)
             _gameProc.Refresh();
-            if (!_gameProc.HasExited && _gameProc.Responding) 
-                return true;
-
-            ResetGame();
-            return false;
+            if (_gameProc.HasExited)
+            {
+                ResetGame();
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -726,6 +908,8 @@ namespace EldenRingFPSUnlockAndMore
             _patch_hertzlock_disable = null;
             _patch_deathpenalty_disable = null;
             _patch_resolution_enable = null;
+            _patch_resolution_disable = null;
+            _patch_camrotation_disable = null;
             _codeCave_fovmultiplier = false;
             if (_memoryCaveGenerator != null)
                 _memoryCaveGenerator.ClearCaves();
@@ -734,8 +918,12 @@ namespace EldenRingFPSUnlockAndMore
             cbFov.IsEnabled = true;
             cbAddWidescreen.IsEnabled = true;
             cbDeathPenalty.IsEnabled = true;
+            cbCamRotation.IsEnabled = true;
+            cbCamLockReset.IsEnabled = true;
             cbGameSpeed.IsEnabled = true;
             bPatch.IsEnabled = false;
+            tbStatus.ToolTip = null;
+            // _ignoredPid is kept on purpose, the automatic check must keep leaving that process alone
 
             UpdateStatus("waiting for game...", Brushes.White);
             _dispatcherTimerGameCheck.Start();
@@ -744,10 +932,11 @@ namespace EldenRingFPSUnlockAndMore
         /// <summary>
         /// Patch game memory.
         /// </summary>
-        private void PatchGame()
+        /// <returns>True if any patch has been applied.</returns>
+        private bool PatchGame()
         {
             if (!CanPatchGame())
-                return;
+                return false;
             List<bool> results = new List<bool>
             {
                 PatchFramelock(),
@@ -759,7 +948,11 @@ namespace EldenRingFPSUnlockAndMore
                 PatchGameSpeed()
             };
             if (results.Contains(true))
+            {
                 UpdateStatus("game patched!", Brushes.Green);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -772,12 +965,12 @@ namespace EldenRingFPSUnlockAndMore
             {
                 int fps = -1;
                 bool isNumber = Int32.TryParse(tbFramelock.Text, out fps);
-                if (fps < 1 || !isNumber)
+                if (!isNumber || fps < 1)
                 {
                     tbFramelock.Text = "60";
                     fps = 60;
                 }
-                else if (fps > 1 && fps < 30)
+                else if (fps < 30)
                 {
                     tbFramelock.Text = "30";
                     fps = 30;
@@ -790,15 +983,19 @@ namespace EldenRingFPSUnlockAndMore
 
                 float deltaTime = (1000f / fps) / 1000f;
                 WriteBytes(_offset_framelock, BitConverter.GetBytes(deltaTime));
-                Int32 noHertzLock = 0x00000000;
-                WriteBytes(_offset_hertzlock + GameData.PATTERN_HERTZLOCK_OFFSET_INTEGER1, BitConverter.GetBytes(noHertzLock));
-                WriteBytes(_offset_hertzlock + GameData.PATTERN_HERTZLOCK_OFFSET_INTEGER2, BitConverter.GetBytes(noHertzLock));
+                if (_offset_hertzlock != 0x0)
+                {
+                    Int32 noHertzLock = 0x00000000;
+                    WriteBytes(_offset_hertzlock + GameData.PATTERN_HERTZLOCK_OFFSET_INTEGER1, BitConverter.GetBytes(noHertzLock));
+                    WriteBytes(_offset_hertzlock + GameData.PATTERN_HERTZLOCK_OFFSET_INTEGER2, BitConverter.GetBytes(noHertzLock));
+                }
             }
             else
             {
                 float deltaTime = (1000f / 60) / 1000f;
                 WriteBytes(_offset_framelock, BitConverter.GetBytes(deltaTime));
-                WriteBytes(_offset_hertzlock, _patch_hertzlock_disable);
+                if (_offset_hertzlock != 0x0)
+                    WriteBytes(_offset_hertzlock, _patch_hertzlock_disable);
             }
             return true;
         }
@@ -928,10 +1125,10 @@ namespace EldenRingFPSUnlockAndMore
                     tbGameSpeed.Text = "100";
                     gameSpeed = 100;
                 }
-                else if (gameSpeed >= 999)
+                else if (gameSpeed > 999)
                 {
                     tbGameSpeed.Text = "999";
-                    gameSpeed = 1000;
+                    gameSpeed = 999;
                 }
                 float timeScale = gameSpeed / 100f;
                 if (timeScale < 0.01f)
@@ -962,49 +1159,29 @@ namespace EldenRingFPSUnlockAndMore
         /// <returns>The folder the application is installed into.</returns>
         public static string GetApplicationPath(string p_name)
         {
-            string displayName;
-            string installDir;
-            RegistryKey key;
-
-            // search in: CurrentUser
-            key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-            foreach (string keyName in key.GetSubKeyNames())
+            // search in: CurrentUser, LocalMachine_32, LocalMachine_64
+            var locations = new[]
             {
-                RegistryKey subkey = key.OpenSubKey(keyName);
-                displayName = subkey?.GetValue("DisplayName") as string;
+                new KeyValuePair<RegistryKey, string>(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                new KeyValuePair<RegistryKey, string>(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                new KeyValuePair<RegistryKey, string>(Registry.LocalMachine, @"SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
+            };
 
-                if (displayName != null)
-                {
-                    if (InstallDirCheck(displayName, p_name, subkey, out installDir))
-                        return installDir;
-                }
-            }
-
-            // search in: LocalMachine_32
-            key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-            foreach (string keyName in key.GetSubKeyNames())
+            foreach (KeyValuePair<RegistryKey, string> location in locations)
             {
-                RegistryKey subkey = key.OpenSubKey(keyName);
-                displayName = subkey?.GetValue("DisplayName") as string;
-
-                if (displayName != null)
+                using (RegistryKey key = location.Key.OpenSubKey(location.Value))
                 {
-                    if (InstallDirCheck(displayName, p_name, subkey, out installDir))
-                        return installDir;
-                }
-            }
-
-            // search in: LocalMachine_64
-            key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall");
-            foreach (string keyName in key.GetSubKeyNames())
-            {
-                RegistryKey subkey = key.OpenSubKey(keyName);
-                displayName = subkey?.GetValue("DisplayName") as string;
-
-                if (displayName != null)
-                {
-                    if (InstallDirCheck(displayName, p_name, subkey, out installDir))
-                        return installDir;
+                    if (key == null)
+                        continue;
+                    foreach (string keyName in key.GetSubKeyNames())
+                    {
+                        using (RegistryKey subkey = key.OpenSubKey(keyName))
+                        {
+                            string displayName = subkey?.GetValue("DisplayName") as string;
+                            if (displayName != null && InstallDirCheck(displayName, p_name, subkey, out string installDir))
+                                return installDir;
+                        }
+                    }
                 }
             }
 
@@ -1050,22 +1227,39 @@ namespace EldenRingFPSUnlockAndMore
         /// <summary>
         /// Open a prompt to let user choose game installation path.
         /// </summary>
-        /// <returns>The choosen file location.<returns>
+        /// <returns>The choosen file location, null if cancelled or invalid.</returns>
         private string PromptForGamePath()
         {
             MessageBox.Show("Couldn't find game installation path!\n\n" +
                             "Please specify the installation path yourself...", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
             string gameExePath = OpenFile("Select eldenring.exe", "C:\\", new[] { "*.exe" }, new[] { "Elden Ring Executable" }, true);
             if (string.IsNullOrEmpty(gameExePath) || !File.Exists(gameExePath))
-                Environment.Exit(0);
-            var fileInfo = FileVersionInfo.GetVersionInfo(gameExePath);
-            if (!fileInfo.FileDescription.ToLower().Contains(GameData.PROCESS_DESCRIPTION))
+                return null;
+            if (!IsGameExecutable(gameExePath))
             {
                 MessageBox.Show("Invalid game file!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Exclamation);
-                Environment.Exit(0);
+                return null;
             }
             Properties.Settings.Default.GameName = Path.GetFileNameWithoutExtension(gameExePath);
             return gameExePath;
+        }
+
+        /// <summary>
+        /// Checks if a file is the game's executable by its file description.
+        /// </summary>
+        /// <param name="exePath">Path to the executable.</param>
+        /// <returns>True if the file description matches the game.</returns>
+        private static bool IsGameExecutable(string exePath)
+        {
+            try
+            {
+                string description = FileVersionInfo.GetVersionInfo(exePath).FileDescription;
+                return description != null && description.ToLower().Contains(GameData.PROCESS_DESCRIPTION);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -1191,6 +1385,8 @@ namespace EldenRingFPSUnlockAndMore
         /// <returns>True if successful, false otherwise.</returns>
         private static bool WriteBytes(Int64 lpBaseAddress, byte[] bytes)
         {
+            if (bytes == null || bytes.Length == 0 || lpBaseAddress == 0)
+                return false;
             return WinAPI.WriteProcessMemory(_gameAccessHwndStatic, lpBaseAddress, bytes, (ulong)bytes.Length, out _);
         }
 
@@ -1335,30 +1531,56 @@ namespace EldenRingFPSUnlockAndMore
 
         private async void bStart_Click(object sender, RoutedEventArgs e)
         {
-            bStart.IsEnabled = false;
-            bStartSeamless.IsEnabled = false;
-            bool res = await CheckGame();
-            if (!res)
-            {
-                ResetGame();
-                await SafeStartGame();
-            }
-            bStart.IsEnabled = true;
-            bStartSeamless.IsEnabled = true;
+            await StartGameClicked(false);
         }
 
         private async void bStartSeamless_Click(object sender, RoutedEventArgs e)
         {
+            await StartGameClicked(true);
+        }
+
+        /// <summary>
+        /// Attaches to a running game or starts it (offline without EAC).
+        /// </summary>
+        /// <param name="seamless">Start through Seamless Co-op instead of vanilla.</param>
+        private async Task StartGameClicked(bool seamless)
+        {
+            if (_busy || _bgwScanGame.IsBusy)
+                return;
+            _busy = true;
             bStart.IsEnabled = false;
             bStartSeamless.IsEnabled = false;
-            bool res = await CheckGame(true);
-            if (!res)
+            try
             {
-                ResetGame();
-                await SafeStartGame(null, true);
+                GameCheckResult res = await CheckGame(seamless);
+                switch (res)
+                {
+                    case GameCheckResult.Attached:
+                        StartReadingGame();
+                        break;
+                    case GameCheckResult.AlreadyAttached:
+                        MessageBox.Show("Game is already running without EAC!", "Elden Ring FPS Unlocker and more", MessageBoxButton.OK, MessageBoxImage.Information);
+                        break;
+                    case GameCheckResult.NotRunning:
+                        ResetGame();
+                        _ignoredPid = -1;
+                        await SafeStartGame(null, seamless); // the timer attaches once the game is up
+                        break;
+                    // Cancelled / Failed: nothing to do (Cancel used to start the game anyway)
+                }
             }
-            bStart.IsEnabled = true;
-            bStartSeamless.IsEnabled = true;
+            catch (Exception ex)
+            {
+                LogToFile($"Starting game failed: {ex}");
+                _startup = false;
+                UpdateStatus("error, see log...", Brushes.Red);
+            }
+            finally
+            {
+                _busy = false;
+                bStart.IsEnabled = true;
+                bStartSeamless.IsEnabled = true;
+            }
         }
 
         private void BFov0_Click(object sender, RoutedEventArgs e)
