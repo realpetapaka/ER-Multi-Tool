@@ -31,7 +31,7 @@ Requires Windows 64-bit, .NET Framework 4.8, and running as administrator.
 | Dark mode | Click the sun/moon icon to switch, or right-click it to follow Windows. |
 
 ## Game version
-Tested on the latest game version only, 1.17.x (`eldenring.exe` 2.7.2.0), including `Start game with Seamless Co-op`. Widescreen is available again but hasn't been tested in the game yet, and neither has reopening the tool while the game runs. Other game versions show as untested. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
+Tested on the latest game version only, 1.17.x (`eldenring.exe` 2.7.2.0), including `Start game with Seamless Co-op`. Everything works, but widescreen was only tested on a 16:9 monitor, not on an ultrawide one. Other game versions show as untested. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
 
 ## One-time driver setup
 The game forces VSYNC and 60 Hz in fullscreen, so a higher frame rate needs these overridden in your graphics driver.
@@ -83,9 +83,9 @@ To release, create a draft release with a tag matching `AssemblyVersion` (e.g. `
 Issues and pull requests are welcome. Licensed under the MIT License, see [LICENSE](LICENSE).
 
 ## Version History
-* v1.2.5
+* v1.2.5 (2026-12-11)
   * reopening the tool while a game started with `Start game without EAC` runs no longer asks to restart the game
-  * widescreen support is found again on game version 1.17.x (eldenring.exe 2.7.2.0), not tested in the game yet
+  * widescreen support is found again on game version 1.17.x (eldenring.exe 2.7.2.0); tested on a 16:9 monitor, not on an ultrawide one
   * game speed is checked again if the game hasn't finished loading when the tool attaches, instead of staying greyed out
   * the log and patch data moved to `%LocalAppData%\er-multi-tool`
 * v1.2.4 (2026-12-11)
