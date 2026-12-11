@@ -233,6 +233,25 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// True if Seamless Co-op was requested but the game runs offline without it.
+        /// </summary>
+        /// <param name="offlineGame">steam_appid.txt exists, or an earlier run of this tool attached to this game process.</param>
+        internal static bool IsWrongMode(bool seamlessRequested, bool seamlessLoaded, bool eacServiceRunning, bool offlineGame)
+        {
+            return seamlessRequested && !seamlessLoaded && !eacServiceRunning && offlineGame;
+        }
+
+        /// <summary>
+        /// True if the user should be asked to restart the running game before attaching to it.
+        /// </summary>
+        /// <param name="offlineGame">steam_appid.txt exists, or an earlier run of this tool attached to this game process.
+        /// The file alone isn't enough: the tool deletes it when it closes, also while the game keeps running.</param>
+        internal static bool NeedsRestart(bool seamlessRequested, bool seamlessLoaded, bool eacServiceRunning, bool offlineGame)
+        {
+            return eacServiceRunning || (!seamlessLoaded && !offlineGame) || IsWrongMode(seamlessRequested, seamlessLoaded, eacServiceRunning, offlineGame);
+        }
+
+        /// <summary>
         /// True if a game process is the one this tool started itself. Matches the process id when it is known,
         /// otherwise only a process that started within a minute of the launch. A game started later (for example
         /// through Steam with EAC, after the tool's own game was closed) never counts.
