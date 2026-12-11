@@ -7,14 +7,12 @@ namespace EldenRingFPSUnlockAndMore
         internal const string PROCESS_DESCRIPTION = "elden";
 
         /// <summary>
-        /// eldenring.exe file versions the patterns below were made and tested with. Other versions get a warning,
+        /// eldenring.exe file versions this tool was tested with. Other versions get a warning,
         /// features that aren't found are disabled. See TESTING.md for testing a new game version.
         /// </summary>
         internal static readonly string[] TESTED_EXE_VERSIONS = new string[]
         {
-            "1.2.0.0",
-            "1.2.1.0",
-            "2.7.2.0"  // game version 1.17.x, see TESTING.md
+            "2.7.2.0"  // game version 1.17.x, the latest, see TESTING.md
         };
 
         /**

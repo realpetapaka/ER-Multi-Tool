@@ -31,7 +31,7 @@ Requires Windows 64-bit, .NET Framework 4.8, and running as administrator.
 | Dark mode | Click the sun/moon icon to switch, or right-click it to follow Windows. |
 
 ## Game version
-Tested on game version 1.17.x (`eldenring.exe` 2.7.2.0). Everything works except widescreen, which stays greyed out. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
+Tested on the latest game version only, 1.17.x (`eldenring.exe` 2.7.2.0), including `Start game with Seamless Co-op`. Everything works except widescreen, which stays greyed out. Reopening the tool while the game runs hasn't been tested yet. Other game versions show as untested. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
 
 ## One-time driver setup
 The game forces VSYNC and 60 Hz in fullscreen, so a higher frame rate needs these overridden in your graphics driver.
@@ -73,7 +73,7 @@ Patches stay in the game when you close the tool. If you open it again while the
 ## Building
 Build `Release|x64` with Visual Studio 2022, or let GitHub Actions build every push to `main` and every pull request. Run the unit tests with `dotnet test tests/er-multi-tool.Tests/er-multi-tool.Tests.csproj`.
 
-To release, create a draft release with a tag matching `AssemblyVersion` (e.g. `v1.2.4` for 1.2.4.0) and publish it. Publishing builds the exe from the tag and attaches it with its SHA-256 checksum.
+To release, create a draft release with a tag matching `AssemblyVersion` (e.g. `v1.2.4` for 1.2.4.0) and publish it. Publishing builds the exe from the tag and attaches it with its SHA-256 checksum and `er-multi-tool.zip`.
 
 ## Credits
 * [uberhalit](https://github.com/uberhalit) for the original Elden Ring FPS Unlocker and more
@@ -84,7 +84,7 @@ Issues and pull requests are welcome. Licensed under the MIT License, see [LICEN
 
 ## Version History
 * v1.2.4 (2026-12-11)
-  * tested on game version 1.17.x (eldenring.exe 2.7.2.0): everything works except widescreen
+  * tested on game version 1.17.x (eldenring.exe 2.7.2.0), including Seamless Co-op: everything works except widescreen
   * fixed a game crash: Runes loss could patch unrelated code on newer game versions, and its pattern now only matches the right code
   * game speed is found on the current game version
   * code patches are only applied where their pattern matches exactly once; anything unclear is greyed out instead of guessed
@@ -105,7 +105,7 @@ Issues and pull requests are welcome. Licensed under the MIT License, see [LICEN
   * the game is started directly instead of through `cmd.exe`, the log file is capped at 1 MB, `steam_appid.txt` is also cleaned up after a crash
   * releases are drafts published by hand, with a SHA-256 checksum; unit tests run in CI
   * the version link now opens [realpetapaka.pages.dev](https://realpetapaka.pages.dev/#)
-* v1.2.1.0 (2026-12-10)
+* v1.2.1 (2026-12-10)
   * fixed crashes when some patterns aren't found (60 Hz lock, Runes loss) and a broken restore of 'Disable camera auto rotate' that could crash the game
   * Cancel on the 'Game is already running' prompt no longer starts the game anyway, and the prompt no longer repeats every 2 seconds
   * 'Start game with Seamless Co-op' offers to restart a game that runs without Seamless Co-op
@@ -114,7 +114,7 @@ Issues and pull requests are welcome. Licensed under the MIT License, see [LICEN
   * light and dark mode now look the same apart from colours, with a new preview animation and NVIDIA app screenshots in the ReadMe
   * renamed to ER-Multi-Tool (ER-Multi-Tool.exe); settings from earlier versions start fresh
   * new app icon
-* v1.2.0.0 (2026-12-10)
+* v1.2.0 (2026-12-10)
   * added Seamless Co-op launch button, dark mode and display check
 * v1.1.0.0 (2022-03-22)
   * added options to disable camera auto-rotate and camera reset on lock-on, and to disable the Steam check

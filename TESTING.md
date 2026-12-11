@@ -1,8 +1,8 @@
 # Testing on a new game version
 
-eldenring.exe 2.7.2.0 (game version 1.17.x) is tested: everything works except widescreen, which isn't found and stays greyed out.
+eldenring.exe 2.7.2.0 (game version 1.17.x, the latest) is the only tested version: everything works except widescreen, which isn't found and stays greyed out. Reopening the patcher while the game runs is still untested.
 
-The memory patterns in `EldenRingFPSUnlockAndMore/GameData.cs` were made for eldenring.exe 1.2.0.0/1.2.1.0 (game version 1.02/1.03, 2022). The game is now on 1.17.x. Run through this list on the current game version, offline and without EAC, and note the result.
+The memory patterns in `EldenRingFPSUnlockAndMore/GameData.cs` were made for eldenring.exe 1.2.0.0/1.2.1.0, and 1.3.1.0 for the camera reset (game version 1.02/1.03, 2022). The game is now on 1.17.x. Run through this list on the current game version, offline and without EAC, and note the result.
 
 1. Start `er-multi-tool.exe` as administrator and start the game with `Start game without EAC`.
 2. Hover the status bar: note the game version and any features listed as "not found".
@@ -22,8 +22,8 @@ Known crash: on 1.17.x the game crashed after `Patch game` with camera rotation,
 | Disable Runes loss on death | works on 2.7.2.0 | The old pattern matched twice: +0x59626B is the original code, +0x1483AA6 is unrelated code that uses the call's result. The pattern now includes the `add rsp` that follows and only matches +0x59626B. |
 | Game speed | works on 2.7.2.0 | The pattern matches two copies of the same code (+0xDECA6F, +0xDED58F); both read the pointer at +0x4590B78, offset 0x2CC, so it is used. |
 | Close and reopen the patcher while the game runs (patches are taken over) | untested | |
-| Start game with Seamless Co-op | untested | |
+| Start game with Seamless Co-op | works on 2.7.2.0 | |
 
-When everything works, add the exe's file version (shown in the status bar tooltip and the log) to `TESTED_EXE_VERSIONS` in `GameData.cs`.
+Once a game version is tested, add the exe's file version (shown in the status bar tooltip and the log) to `TESTED_EXE_VERSIONS` in `GameData.cs`.
 
 The log is at `%LocalAppData%\er-multi-tool\logs.log`.
