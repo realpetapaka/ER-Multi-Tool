@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace EldenRingFPSUnlockAndMore
@@ -100,17 +101,27 @@ namespace EldenRingFPSUnlockAndMore
         {
             if (_data == null)
                 throw new ObjectDisposedException(nameof(PatternScan));
-            int count = PatternMatcher.Count(_data, szPattern, 2);
-            if (count == 0)
+            List<long> matches = PatternMatcher.FindAll(_data, szPattern, 8);
+            if (matches.Count == 0)
                 return -1;
-            if (count > 1)
+            if (matches.Count > 1)
             {
-                MainWindow.LogToFile($"{name}: pattern matches more than once, not used (the game version may have changed this code).");
+                MainWindow.LogToFile($"{name}: pattern matches {(matches.Count < 8 ? matches.Count.ToString() : "8 or more")} times, not used (the game version may have changed this code).");
+                foreach (long match in matches)
+                    LogContext(name, match);
                 return -1;
             }
-            long address = FindPattern(szPattern);
-            MainWindow.LogToFile($"{name}: found at eldenring.exe+0x{address - _start:X}");
-            return address;
+            MainWindow.LogToFile($"{name}: found at eldenring.exe+0x{matches[0]:X}");
+            LogContext(name, matches[0]);
+            return _start + matches[0];
+        }
+
+        /// <summary>
+        /// Logs the code around a match, so new patterns can be made from a log (see TESTING.md).
+        /// </summary>
+        private void LogContext(string name, long index)
+        {
+            MainWindow.LogToFile($"  {name} at eldenring.exe+0x{index:X}: {PatternMatcher.Context(_data, index, 48, 64)}");
         }
     }
 }

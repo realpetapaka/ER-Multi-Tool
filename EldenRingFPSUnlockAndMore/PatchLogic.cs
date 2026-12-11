@@ -74,10 +74,19 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         internal static int Count(byte[] data, string pattern, int limit = 2)
         {
+            return FindAll(data, pattern, limit).Count;
+        }
+
+        /// <summary>
+        /// Returns the indices of the matches of the pattern in data, at most <paramref name="limit"/>.
+        /// Overlapping matches count separately.
+        /// </summary>
+        internal static List<long> FindAll(byte[] data, string pattern, int limit)
+        {
             Parse(pattern, out byte[] bytes, out string mask);
-            int count = 0;
+            List<long> matches = new List<long>();
             long last = (long)data.Length - bytes.Length;
-            for (long ix = 0; ix <= last && count < limit; ix++)
+            for (long ix = 0; ix <= last && matches.Count < limit; ix++)
             {
                 bool found = true;
                 for (int iy = bytes.Length - 1; iy >= 0; iy--)
@@ -88,9 +97,27 @@ namespace EldenRingFPSUnlockAndMore
                     break;
                 }
                 if (found)
-                    count++;
+                    matches.Add(ix);
             }
-            return count;
+            return matches;
+        }
+
+        /// <summary>
+        /// Hex dump of data around <paramref name="index"/>: <paramref name="before"/> bytes before it, a '|' and
+        /// <paramref name="after"/> bytes from it, clipped to the data.
+        /// </summary>
+        internal static string Context(byte[] data, long index, int before, int after)
+        {
+            StringBuilder sb = new StringBuilder();
+            long start = Math.Max(0, index - before);
+            long end = Math.Min(data.Length, index + after);
+            for (long i = start; i < end; i++)
+            {
+                if (i == index)
+                    sb.Append("| ");
+                sb.Append(data[i].ToString("X2", CultureInfo.InvariantCulture)).Append(' ');
+            }
+            return sb.ToString().TrimEnd();
         }
     }
 

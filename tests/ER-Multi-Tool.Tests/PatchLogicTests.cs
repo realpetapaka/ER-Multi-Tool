@@ -71,6 +71,21 @@ namespace EldenRingFPSUnlockAndMore.Tests
         }
 
         [TestMethod]
+        public void FindsAllMatchIndices()
+        {
+            CollectionAssert.AreEqual(new List<long> { 0, 2, 4 }, PatternMatcher.FindAll(new byte[] { 0xE8, 0x01, 0xE8, 0x02, 0xE8, 0x03 }, "E8 ??", 8));
+        }
+
+        [TestMethod]
+        public void ContextIsClippedAndMarked()
+        {
+            byte[] data = { 0x00, 0x01, 0x02, 0x03, 0x04 };
+            Assert.AreEqual("01 02 | 03 04", PatternMatcher.Context(data, 3, 2, 2));
+            Assert.AreEqual("| 00 01", PatternMatcher.Context(data, 0, 8, 2));
+            Assert.AreEqual("03 | 04", PatternMatcher.Context(data, 4, 1, 8));
+        }
+
+        [TestMethod]
         public void CountsOverlappingMatches()
         {
             Assert.AreEqual(3, PatternMatcher.Count(new byte[] { 0x90, 0x90, 0x90, 0x90 }, "90 90", 10));
