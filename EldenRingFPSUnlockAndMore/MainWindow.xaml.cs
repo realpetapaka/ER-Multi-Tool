@@ -904,7 +904,7 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                _offset_hertzlock = patternScan.FindPattern(GameData.PATTERN_HERTZLOCK) + GameData.PATTERN_HERTZLOCK_OFFSET;
+                _offset_hertzlock = patternScan.FindUniquePattern(GameData.PATTERN_HERTZLOCK, "60 Hz lock") + GameData.PATTERN_HERTZLOCK_OFFSET;
                 Debug.WriteLine($"HertzLock found at: 0x{_offset_hertzlock:X}");
                 if (!IsValidAddress(_offset_hertzlock))
                     _offset_hertzlock = 0x0;
@@ -929,7 +929,7 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_resolution = 0x0;
                     else
                     {
-                        _offset_resolution_scaling_fix = patternScan.FindPattern(GameData.PATTERN_RESOLUTION_SCALING_FIX) + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET;
+                        _offset_resolution_scaling_fix = patternScan.FindUniquePattern(GameData.PATTERN_RESOLUTION_SCALING_FIX, "widescreen scaling") + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET;
                         Debug.WriteLine($"resolution scaling found at: 0x{_offset_resolution_scaling_fix:X}");
                         if (!IsValidAddress(_offset_resolution_scaling_fix))
                             _offset_resolution = 0x0;
@@ -942,7 +942,7 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                _offset_fovmultiplier = patternScan.FindPattern(GameData.PATTERN_FOV_MULTIPLIER) + GameData.PATTERN_FOV_MULTIPLIER_OFFSET;
+                _offset_fovmultiplier = patternScan.FindUniquePattern(GameData.PATTERN_FOV_MULTIPLIER, "FOV") + GameData.PATTERN_FOV_MULTIPLIER_OFFSET;
                 Debug.WriteLine($"pFovMultiplier found at: 0x{_offset_fovmultiplier:X}");
                 if (!IsValidAddress(_offset_fovmultiplier))
                     _offset_fovmultiplier = 0x0;
@@ -960,40 +960,22 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                long ref_lpTimeRelated = patternScan.FindPattern(GameData.PATTERN_TIMESCALE) + GameData.PATTERN_TIMESCALE_OFFSET;
-                Debug.WriteLine($"ref_lpTimeRelated found at: 0x{ref_lpTimeRelated:X}");
-                _offset_timescale = 0x0;
-                // every read along the pointer chain must succeed and the float must look like a game speed,
-                // otherwise a failed read could point "Patch game" at an unrelated address
-                if (IsValidAddress(ref_lpTimeRelated) && TryDereferenceRelativeOffset(ref_lpTimeRelated, out long lpTimescaleManager))
-                {
-                    Debug.WriteLine($"lpTimescaleManager found at: 0x{lpTimescaleManager:X}");
-                    if (IsValidAddress(lpTimescaleManager)
-                        && TryRead(lpTimescaleManager, out Int64 timescaleManager)
-                        && TryRead(ref_lpTimeRelated + GameData.PATTERN_TIMESCALE_POINTER_OFFSET, out Int32 timescaleOffset))
-                    {
-                        long timescaleAddress = timescaleManager + timescaleOffset;
-                        Debug.WriteLine($"fTimescale found at: 0x{timescaleAddress:X}");
-                        if (IsValidAddress(timescaleManager) && IsValidAddress(timescaleAddress)
-                            && TryRead(timescaleAddress, out float timescale) && PatchChecks.IsPlausibleTimescale(timescale))
-                            _offset_timescale = timescaleAddress;
-                        else
-                            LogToFile($"Game speed address 0x{timescaleAddress:X} doesn't hold a game speed, not used.");
-                    }
-                }
+                _offset_timescale = FindTimescale(patternScan);
 
-                _offset_deathpenalty = patternScan.FindPattern(GameData.PATTERN_DEATHPENALTY) + GameData.PATTERN_DEATHPENALTY_OFFSET;
+                _offset_deathpenalty = patternScan.FindUniquePattern(GameData.PATTERN_DEATHPENALTY, "Runes loss") + GameData.PATTERN_DEATHPENALTY_OFFSET;
                 Debug.WriteLine($"death penalty found at: 0x{_offset_deathpenalty:X}");
                 if (!IsValidAddress(_offset_deathpenalty))
                     _offset_deathpenalty = 0x0;
                 else 
                 {
                     _patch_deathpenalty_disable = new byte[GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH];
-                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_deathpenalty, _patch_deathpenalty_disable, GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out _))
+                    // the patch NOPs a 5 byte CALL, anything else at this address must not be touched
+                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_deathpenalty, _patch_deathpenalty_disable, GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out _)
+                        || _patch_deathpenalty_disable[0] != 0xE8)
                         _offset_deathpenalty = 0x0;
                 }
 
-                _offset_camrotation = patternScan.FindPattern(GameData.PATTERN_CAMERA_ROTATION) + GameData.PATTERN_CAMERA_ROTATION_OFFSET;
+                _offset_camrotation = patternScan.FindUniquePattern(GameData.PATTERN_CAMERA_ROTATION, "camera rotation") + GameData.PATTERN_CAMERA_ROTATION_OFFSET;
                 Debug.WriteLine($"cam rotation found at: 0x{_offset_camrotation:X}");
                 if (!IsValidAddress(_offset_camrotation))
                     _offset_camrotation = 0x0;
@@ -1004,7 +986,7 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_camrotation = 0x0;
                 }
 
-                _offset_camreset = patternScan.FindPattern(GameData.PATTERN_CAMRESET_LOCKON) + GameData.PATTERN_CAMRESET_LOCKON_OFFSET;
+                _offset_camreset = patternScan.FindUniquePattern(GameData.PATTERN_CAMRESET_LOCKON, "camera reset") + GameData.PATTERN_CAMRESET_LOCKON_OFFSET;
                 Debug.WriteLine($"cam reset found at: 0x{_offset_camreset:X}");
                 if (!IsValidAddress(_offset_camreset))
                     _offset_camreset = 0x0;
@@ -1166,6 +1148,46 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// Finds the game speed float. The code reading it can appear more than once (2.7.2.0 has two copies), which is
+        /// fine as long as every match leads to the same address. Every read along the pointer chain must succeed and the
+        /// float must look like a game speed, otherwise "Patch game" could write to an unrelated address.
+        /// </summary>
+        /// <returns>The address of the game speed float, 0 if not found.</returns>
+        private long FindTimescale(PatternScan patternScan)
+        {
+            List<long> matches = patternScan.FindAllPatterns(GameData.PATTERN_TIMESCALE, "game speed");
+            if (matches.Count == 0)
+                return 0x0;
+            long found = 0x0;
+            foreach (long match in matches)
+            {
+                long ref_lpTimeRelated = match + GameData.PATTERN_TIMESCALE_OFFSET;
+                if (!TryRead(ref_lpTimeRelated, out Int32 relative) || !TryRead(match + GameData.PATTERN_TIMESCALE_POINTER_OFFSET + GameData.PATTERN_TIMESCALE_OFFSET, out Int32 timescaleOffset))
+                    return 0x0;
+                long lpTimescaleManager = CaveMath.RipTarget(ref_lpTimeRelated, relative);
+                if (!IsValidAddress(lpTimescaleManager) || !TryRead(lpTimescaleManager, out Int64 timescaleManager) || !IsValidAddress(timescaleManager))
+                {
+                    LogToFile($"game speed: the pointer at 0x{lpTimescaleManager:X} isn't set, not used.");
+                    return 0x0;
+                }
+                long timescaleAddress = timescaleManager + timescaleOffset;
+                if (found != 0x0 && found != timescaleAddress)
+                {
+                    LogToFile("game speed: the matches lead to different addresses, not used.");
+                    return 0x0;
+                }
+                found = timescaleAddress;
+            }
+            if (!IsValidAddress(found) || !TryRead(found, out float timescale) || !PatchChecks.IsPlausibleTimescale(timescale))
+            {
+                LogToFile($"game speed: address 0x{found:X} doesn't hold a game speed, not used.");
+                return 0x0;
+            }
+            LogToFile($"game speed: {matches.Count} match(es), all lead to the same address, current speed {timescale:0.##}");
+            return found;
+        }
+
+        /// <summary>
         /// Saves what was found in this game process, so a restarted tool can take over patched code.
         /// </summary>
         private void SavePatchState(long moduleBase, long moduleSize)
@@ -1287,24 +1309,26 @@ namespace EldenRingFPSUnlockAndMore
                 _adopted.Add("widescreen");
             }
 
-            if (_offset_deathpenalty == 0x0 && TryGet("deathpenalty", GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out long dOffset, out byte[] dOriginal, out byte[] dCurrent)
-                && dOriginal[0] == 0xE8 && (dCurrent.SequenceEqual(dOriginal) || AllNops(dCurrent)))
+            // a patched address doesn't match the pattern anymore, so the scan may have found another match: an address
+            // the earlier run patched in this process wins over the scan
+            if (TryGet("deathpenalty", GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out long dOffset, out byte[] dOriginal, out byte[] dCurrent)
+                && dOriginal[0] == 0xE8 && (AllNops(dCurrent) || (_offset_deathpenalty == 0x0 && dCurrent.SequenceEqual(dOriginal))))
             {
                 _offset_deathpenalty = dOffset;
                 _patch_deathpenalty_disable = dOriginal;
                 _adopted.Add("Runes loss");
             }
 
-            if (_offset_camrotation == 0x0 && TryGet("camrotation", GameData.PATCH_CAMERA_ROTATION_INSTRUCTION_LENGTH, out long cOffset, out byte[] cOriginal, out byte[] cCurrent)
-                && !AllNops(cOriginal) && (cCurrent.SequenceEqual(cOriginal) || AllNops(cCurrent)))
+            if (TryGet("camrotation", GameData.PATCH_CAMERA_ROTATION_INSTRUCTION_LENGTH, out long cOffset, out byte[] cOriginal, out byte[] cCurrent)
+                && !AllNops(cOriginal) && (AllNops(cCurrent) || (_offset_camrotation == 0x0 && cCurrent.SequenceEqual(cOriginal))))
             {
                 _offset_camrotation = cOffset;
                 _patch_camrotation_disable = cOriginal;
                 _adopted.Add("camera rotation");
             }
 
-            if (_offset_camreset == 0x0 && TryGet("camreset", 1, out long lOffset, out _, out byte[] lCurrent)
-                && (lCurrent[0] == GameData.PATCH_CAMRESET_LOCKON_DISABLE[0] || lCurrent[0] == GameData.PATCH_CAMRESET_LOCKON_ENABLE[0]))
+            if (TryGet("camreset", 1, out long lOffset, out _, out byte[] lCurrent)
+                && (lCurrent[0] == GameData.PATCH_CAMRESET_LOCKON_ENABLE[0] || (_offset_camreset == 0x0 && lCurrent[0] == GameData.PATCH_CAMRESET_LOCKON_DISABLE[0])))
             {
                 _offset_camreset = lOffset;
                 _adopted.Add("camera reset");

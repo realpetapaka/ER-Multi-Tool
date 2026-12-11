@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace EldenRingFPSUnlockAndMore
@@ -87,6 +88,57 @@ namespace EldenRingFPSUnlockAndMore
                 throw new ObjectDisposedException(nameof(PatternScan));
             long index = PatternMatcher.IndexOf(_data, szPattern);
             return index < 0 ? -1 : _start + index;
+        }
+
+        /// <summary>
+        /// Like <see cref="FindPattern"/>, but only if the pattern matches exactly once in the module. On a game version
+        /// the pattern wasn't made for, a loose pattern can also match unrelated code, and patching that crashes the game.
+        /// </summary>
+        /// <param name="szPattern">The pattern.</param>
+        /// <param name="name">Feature name for the log.</param>
+        /// <returns>-1 if the pattern is not found or matches more than once.</returns>
+        internal long FindUniquePattern(string szPattern, string name)
+        {
+            if (_data == null)
+                throw new ObjectDisposedException(nameof(PatternScan));
+            List<long> matches = PatternMatcher.FindAll(_data, szPattern, 8);
+            if (matches.Count == 0)
+                return -1;
+            if (matches.Count > 1)
+            {
+                MainWindow.LogToFile($"{name}: pattern matches {(matches.Count < 8 ? matches.Count.ToString() : "8 or more")} times, not used (the game version may have changed this code).");
+                foreach (long match in matches)
+                    LogContext(name, match);
+                return -1;
+            }
+            MainWindow.LogToFile($"{name}: found at eldenring.exe+0x{matches[0]:X}");
+            LogContext(name, matches[0]);
+            return _start + matches[0];
+        }
+
+        /// <summary>
+        /// Returns the addresses of all matches (at most <paramref name="limit"/>) and logs the code around each.
+        /// </summary>
+        internal List<long> FindAllPatterns(string szPattern, string name, int limit = 8)
+        {
+            if (_data == null)
+                throw new ObjectDisposedException(nameof(PatternScan));
+            List<long> matches = PatternMatcher.FindAll(_data, szPattern, limit);
+            List<long> addresses = new List<long>(matches.Count);
+            foreach (long match in matches)
+            {
+                LogContext(name, match);
+                addresses.Add(_start + match);
+            }
+            return addresses;
+        }
+
+        /// <summary>
+        /// Logs the code around a match, so new patterns can be made from a log (see TESTING.md).
+        /// </summary>
+        private void LogContext(string name, long index)
+        {
+            MainWindow.LogToFile($"  {name} at eldenring.exe+0x{index:X}: {PatternMatcher.Context(_data, index, 48, 64)}");
         }
     }
 }

@@ -1,128 +1,94 @@
 # ER-Multi-Tool
-ER-Multi-Tool is a personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit) with a Seamless Co-op launch button, dark mode and a display check. All credit for the original tool goes to uberhalit, please star the original repository.
+A small Windows tool for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) that unlocks the frame rate, changes the FOV, tweaks the camera and more. It patches the game's memory while it runs and never changes game files.
 
-A small utility for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) written in C# that removes the frame rate limit, changes the FOV (Field of View), adds widescreen support, alters game speed and more.
-Patches the game's memory while running, does not modify any game files.
+This is a personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit), with a Seamless Co-op button, dark mode and a display check added. All credit for the original goes to uberhalit, so please star their repository.
 
-## Download
-**[Get the latest release here](https://github.com/realpetapaka/ER-Multi-Tool/releases)** and download `ER-Multi-Tool.exe`. Each release also has `ER-Multi-Tool.exe.sha256`; compare it with `Get-FileHash ER-Multi-Tool.exe` in PowerShell. The exe isn't code-signed, so Windows SmartScreen may warn the first time.
-
-Every push is also built on the [Actions page](https://github.com/realpetapaka/ER-Multi-Tool/actions/workflows/build.yml): open the latest successful run and download the artifact. Actions artifacts need a GitHub login and expire after 90 days.
-
-## Features
-* does not modify any game files, RAM patches only
-* unlock frame rate (remove FPS limit) and the forced 60 Hz limit in fullscreen
-* increase or decrease field of view (FOV)
-* disable camera auto rotate on movement (intended for mouse users)
-* disable camera reset on lock-on if there is no target
-* add support for widescreen monitors
-* game modifications
-  * global game speed modifier (increase or decrease)
-  * disable losing Runes on death
-* launch the game through Seamless Co-op (this build)
-* dark mode with a sun/moon toggle, or follow Windows (this build)
-* display check for refresh rate and NVIDIA preferred refresh rate (this build)
-
-## Preview
 ![ER-Multi-Tool, dark and light mode](docs/preview.webp)
 
-## Usage
-**Make sure the game is running in offline mode and the AntiCheat (EAC) isn't running.** Patching a game protected by EAC can get your account banned, so the patcher refuses to attach while EAC is running, unless it started the game itself (offline, without EAC) or the game runs through Seamless Co-op. Never use it online.
+> [!WARNING]
+> **Offline only, never with Easy Anti-Cheat (EAC).** Patching a game protected by EAC can get your account banned. The tool refuses to attach while EAC runs, unless it started the game itself (offline, without EAC) or the game runs through Seamless Co-op.
 
-**Game version:** the memory patterns were made for game version 1.02/1.03 (2022). The game is now on 1.17.x and not every feature has been re-tested, see [TESTING.md](TESTING.md). Features that aren't found in your game version are greyed out and listed in the status bar tooltip; an untested game version is shown there too.
+## Download
+Get `ER-Multi-Tool.exe` from the **[latest release](https://github.com/realpetapaka/ER-Multi-Tool/releases)**. To check the download, compare `Get-FileHash ER-Multi-Tool.exe` in PowerShell with the release's `ER-Multi-Tool.exe.sha256`. The exe isn't code-signed, so Windows SmartScreen may warn the first time.
 
-**When patches are applied:** on attaching, the patcher applies the ticked frame rate, FOV, widescreen and camera options. Gameplay changes (game speed, Runes loss) are only applied when you click `Patch game`, also in Seamless Co-op where game speed affects your session with other players. Patches stay in the game when you close the patcher; if you open it again while the game runs, it takes over its earlier patches.
+Builds of `main` and of pull requests are on the [Actions page](https://github.com/realpetapaka/ER-Multi-Tool/actions/workflows/build.yml) (a GitHub login is needed, and builds expire after 90 days).
 
-The patcher hot-patches memory, so **start it every time you want to use its features**. The graphics setup below only has to be done once: the game enforces VSYNC and forces 60 Hz in fullscreen, so these have to be overridden in the driver.
+Requires Windows 64-bit, .NET Framework 4.8, and running as administrator.
 
-#### **Nvidia**: set 'Vertical sync' to 'Off' (NVIDIA app or Control Panel) if you aren't using GSYNC/FreeSync, and keep 'Preferred refresh rate' on 'Highest available' (NVIDIA Control Panel).
-#### **AMD**: set 'Wait for Vertical Refresh' to 'Enhanced Sync', 'Fast Sync' or 'Always Off' on an Elden Ring profile.
+## Features
+| Option | What it does |
+| --- | --- |
+| Frame rate lock | Sets a new frame rate limit and removes the forced 60 Hz in fullscreen. Needs the one-time driver setup below. |
+| Change FOV by (%) | Widens or narrows the field of view, from -95% to +95%. |
+| Widescreen support | Replaces 1920x1080 in the video options with your monitor's native resolution. Not available on the current game version. |
+| Disable Steam check | Starts the game without starting Steam first. If the game doesn't start, untick it. |
+| Disable camera auto rotate | Stops the camera from turning by itself while you move. Mostly for mouse users. |
+| Disable camera reset on lock-on | Pressing lock-on with **no enemy in range** no longer snaps the camera forward. |
+| Disable Runes loss on death | You keep your Runes when you die. |
+| Game speed (%) | Speeds up or slows down the whole game, including timing windows. Can crash some cutscenes and NPC dialogue. |
+| Start game with Seamless Co-op | Starts `ersc_launcher.exe` from your game folder and attaches once Seamless Co-op is loaded. |
+| Display check | Checks your refresh rate and NVIDIA's preferred refresh rate setting. |
+| Dark mode | Click the sun/moon icon to switch, or right-click it to follow Windows. |
 
-### Nvidia (see below for GSYNC):
-1. In the NVIDIA app, go to `System -> Displays` and **set your monitor to its highest refresh rate**:
+## Game version
+Tested on game version 1.17.x (`eldenring.exe` 2.7.2.0). Everything works except widescreen, which stays greyed out. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
+
+## One-time driver setup
+The game forces VSYNC and 60 Hz in fullscreen, so a higher frame rate needs these overridden in your graphics driver.
+
+**NVIDIA**
+1. NVIDIA app, `System -> Displays`: set your monitor to its highest refresh rate.
    [![NVIDIA app display properties with the Refresh Rate set to the highest value](docs/nvidia-refresh-rate.png)](#)
-2. Go to `Graphics -> Program Settings -> Elden Ring` and **set `Vertical Sync` to `Off`**:
+2. `Graphics -> Program Settings -> Elden Ring`: set `Vertical Sync` to `Off`.
    [![NVIDIA app program settings for Elden Ring with Vertical Sync set to Off](docs/nvidia-vsync.png)](#)
-   Also make sure `Preferred refresh rate` is `Highest available`. It's set in the NVIDIA Control Panel under `3D Settings -> Manage 3D settings -> Program Settings -> Elden Ring`; the patcher's display check shows its current value.
-3. Start `ER-Multi-Tool` and start the game through one of the start buttons
-4. Set your new refresh rate limit, tick the checkbox and click `Patch game`
+3. NVIDIA Control Panel, `3D Settings -> Manage 3D settings -> Program Settings -> Elden Ring`: keep `Preferred refresh rate` on `Highest available`. The tool's display check shows this value.
 
-### AMD:
-1. Right click on Desktop -> `Display settings -> Advanced Display Settings -> Display Adapter Properties`, and on the `Monitor` tab **set your monitor to its highest refresh rate**
-2. In Radeon Settings, go to `Gaming -> Elden Ring` (or add it via `Add -> Browse -> Elden Ring`)
-3. **Set `Wait for Vertical Refresh` to `Enhanced Sync`, `Fast Sync` or `Always Off`**, apply and close Radeon Settings
-4. Start `ER-Multi-Tool` and start the game through one of the start buttons
-5. Set your new refresh rate limit, tick the checkbox and click `Patch game`
-
-### GSYNC (Nvidia), in addition:
-1. In `System -> Displays`, turn on `G-SYNC` (see the refresh rate screenshot above). In `Graphics -> Program Settings -> Elden Ring`, set `Monitor Technology` to `G-SYNC Compatible`:
+**NVIDIA with G-SYNC**, instead of step 2:
+1. Turn on `G-SYNC` in `System -> Displays`, and set `Monitor Technology` to `G-SYNC Compatible` for Elden Ring.
    [![NVIDIA app program settings for Elden Ring with Monitor Technology set to G-SYNC Compatible](docs/nvidia-gsync.png)](#)
-2. You can leave `Vertical Sync` on `Use 3D app setting` to help remove frame time stutters ([see here](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/15/))
-3. Use a frame rate limiter like [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download) set a few fps below your refresh rate (e.g. 138 on a 144 Hz monitor)
-4. Start the patcher, set your refresh rate limit, tick the checkbox and click `Patch game`
+2. You can leave `Vertical Sync` on `Use 3D app setting`, which helps against frame time stutter ([details](https://www.blurbusters.com/gsync/gsync101-input-lag-tests-and-settings/15/)).
+3. Cap the frame rate a few fps below your refresh rate with a limiter like [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download), for example 138 fps on 144 Hz.
 
-### On 'Start game with Seamless Co-op' (this build)
-Starts `ersc_launcher.exe` from your game folder and waits until the game runs with Seamless Co-op loaded. If the game is already running through Seamless Co-op, the patcher attaches without asking to restart it.
+**AMD**
+1. Windows `Display settings -> Advanced display settings -> Display adapter properties -> Monitor`: set your monitor to its highest refresh rate.
+2. Radeon Settings, `Gaming -> Elden Ring` (add it via `Add -> Browse` if it's missing): set `Wait for Vertical Refresh` to `Enhanced Sync`, `Fast Sync` or `Always Off`.
 
-### On 'Change FOV by (%)'
-Increase or decrease the game's FOV between -95% and +95%.
+## Usage
+1. Start `ER-Multi-Tool.exe` as administrator, every time you play. Patches only live in memory.
+2. Start the game with `Start game without EAC` or `Start game with Seamless Co-op`.
+3. Tick the options you want. When the tool attaches, it applies frame rate, FOV, widescreen and camera options.
+4. Click `Patch game` to apply changes. Game speed and Runes loss are **only** applied this way, also in Seamless Co-op, where game speed affects the whole session.
 
-### On 'Widescreen support'
-Adds your monitor's **native resolution** to the game's video options, replacing the default 1920x1080, so widescreen monitors can use their full resolution and aspect ratio.
+Patches stay in the game when you close the tool. If you open it again while the game runs, it takes over its earlier patches.
 
-### On 'Disable Steam check'
-Tells the patcher not to start Steam when it launches the game. Normally not needed; if your game isn't starting, untick this.
-
-### On 'Disable camera auto rotate on movement':
-Disables the automatic camera adjustments while moving. Mostly intended for mouse users.
-
-### On 'Disable camera reset on lock-on':
-Stops the game from resetting the camera (and blocking your input) when you press lock-on with no target in sight.
-
-### On 'Disable Runes loss on death':
-Like 'Unseen Aid' in Sekiro, you won't lose any Runes when you die.
-
-### On 'Game speed':
-A global time scale that affects everything equally: timing windows like dodges get proportionally longer or shorter, while damage stays the same. Can crash the game in certain cutscenes and NPC interactions, so use it with caution.
-
-## Troubleshooting:
-* Make sure you followed the steps above and didn't skip any
-* Disable `Fullscreen optimization` for Elden Ring: right click `eldenring.exe -> Properties -> Compatibility -> Disable fullscreen optimizations`
-* Make sure ReShade presets don't enforce 60 Hz, or try without ReShade
-* Game isn't starting when you click a start button? Untick 'Disable Steam check'
-* Add the game folder and the patcher to your antivirus exclusions
-* Disable Steam Broadcast, overlays, screen recording, streaming and "booster" programs
-* Try force disabling VSYNC even when using GSYNC/FreeSync/FastSync
-* Do a clean graphics driver reinstall with [DDU](https://www.wagnardsoft.com/display-driver-uninstaller-ddu) in safe mode, with the internet disconnected so Windows doesn't install a driver in between
-
-## Prerequisites
-* .NET Framework 4.8
-* administrative privileges (for patching)
-* 64 bit OS
+## Troubleshooting
+* Recheck the driver setup above.
+* Disable fullscreen optimizations: right-click `eldenring.exe -> Properties -> Compatibility`.
+* Make sure ReShade presets don't force 60 Hz, or try without ReShade.
+* Add the game folder and the tool to your antivirus exclusions.
+* Turn off overlays, Steam Broadcast, recording, streaming and "booster" programs.
+* Still stuck? Do a clean driver reinstall with [DDU](https://www.wagnardsoft.com/display-driver-uninstaller-ddu) in safe mode, offline.
+* The log is at `%LocalAppData%\EldenRingFPSUnlockAndMore\logs.log`.
 
 ## Building
-Use Visual Studio 2022 to build `Release|x64`, or let GitHub Actions build it on every push to `main` and every pull request. Unit tests for the pattern scanner, code cave maths and the EAC check live in `tests/` (`dotnet test tests/ER-Multi-Tool.Tests/ER-Multi-Tool.Tests.csproj`).
+Build `Release|x64` with Visual Studio 2022, or let GitHub Actions build every push to `main` and every pull request. Run the unit tests with `dotnet test tests/ER-Multi-Tool.Tests/ER-Multi-Tool.Tests.csproj`.
 
-Releases: create a draft release on GitHub with a tag like `v1.2.2` (matching `AssemblyVersion` 1.2.2.0) and publish it when it's ready. Publishing builds the exe from that tag and attaches it with its SHA-256 checksum. Pushing a tag on its own doesn't create a release.
-
-## Contributing
-Feel free to open an issue or create a pull request at any time
-
-## License
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
+To release, create a draft release with a tag matching `AssemblyVersion` (e.g. `v1.2.4` for 1.2.4.0) and publish it. Publishing builds the exe from the tag and attaches it with its SHA-256 checksum.
 
 ## Credits
 * [uberhalit](https://github.com/uberhalit) for the original Elden Ring FPS Unlocker and more
-* huovnn for their contribution to disable the automatic camera adjustments on movement
-* the icon is cropped from Elden Ring artwork, © FromSoftware / Bandai Namco Entertainment
+* huovnn for disabling the camera auto rotate
+* The icon is cropped from Elden Ring artwork, © FromSoftware / Bandai Namco Entertainment
 
-## Limitations
-* the game has forced VSYNC, so unlocking the frame rate on a 60 Hz monitor does nothing until VSYNC is disabled in the driver, see Usage
-* in fullscreen the game forces 60 Hz, which also has to be overridden in the driver, see Usage
-* widescreen support only works with resolutions your monitor natively supports
-* game speed modification can crash the game in certain cutscenes and NPC interactions
+Issues and pull requests are welcome. Licensed under the MIT License, see [LICENSE](LICENSE).
 
 ## Version History
+* v1.2.4 (2026-12-11)
+  * tested on game version 1.17.x (eldenring.exe 2.7.2.0): everything works except widescreen
+  * fixed a game crash: Runes loss could patch unrelated code on newer game versions, and its pattern now only matches the right code
+  * game speed is found on the current game version
+  * code patches are only applied where their pattern matches exactly once; anything unclear is greyed out instead of guessed
+  * the log shows where each feature was found, which helps with testing new game versions
 * v1.2.3 (2026-12-10)
   * the game speed value is now checked before it's used; if it doesn't look right, the option is greyed out
   * setting up the FOV patch again now puts the game's original code back first
