@@ -123,6 +123,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 * game speed modification can crash the game in certain cutscenes and NPC interactions
 
 ## Version History
+* v1.2.3 (2026-12-10)
+  * the game speed value is now checked before it's used; if it doesn't look right, the option is greyed out
+  * setting up the FOV patch again now puts the game's original code back first
+  * patch data is now kept separately for each game session
 * v1.2.2 (2026-12-10)
   * never attaches to or patches a game that may be protected by EAC (answering No on the restart prompt used to patch it anyway)
   * the frame rate lock is only patched where the game's 1/60 s value is really found, and turning it off restores the game's own value
