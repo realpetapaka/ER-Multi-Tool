@@ -136,6 +136,15 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// True if the float looks like the game's speed scale: 1.0 by default, or a speed this tool could have
+        /// written (0.0001 to 9.99). Anything else means the pointer chain led somewhere else.
+        /// </summary>
+        internal static bool IsPlausibleTimescale(float value)
+        {
+            return !float.IsNaN(value) && value >= 0.0001f && value <= 10f;
+        }
+
+        /// <summary>
         /// True if the ModRM byte of "C7 /0" encodes [reg+disp8], i.e. the imm32 starts 3 bytes after the opcode.
         /// </summary>
         internal static bool IsMovImmDisp8(byte modrm)

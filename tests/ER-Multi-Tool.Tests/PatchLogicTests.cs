@@ -136,6 +136,18 @@ namespace EldenRingFPSUnlockAndMore.Tests
         }
 
         [TestMethod]
+        public void PlausibleTimescale()
+        {
+            Assert.IsTrue(PatchChecks.IsPlausibleTimescale(1.0f));
+            Assert.IsTrue(PatchChecks.IsPlausibleTimescale(0.0001f)); // what the tool writes for 0 %
+            Assert.IsTrue(PatchChecks.IsPlausibleTimescale(9.99f));
+            Assert.IsFalse(PatchChecks.IsPlausibleTimescale(0f));
+            Assert.IsFalse(PatchChecks.IsPlausibleTimescale(-1f));
+            Assert.IsFalse(PatchChecks.IsPlausibleTimescale(1234.5f));
+            Assert.IsFalse(PatchChecks.IsPlausibleTimescale(float.NaN));
+        }
+
+        [TestMethod]
         public void MovImmDisp8()
         {
             Assert.IsTrue(PatchChecks.IsMovImmDisp8(0x43));  // [rbx+disp8]
