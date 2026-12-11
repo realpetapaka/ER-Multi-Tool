@@ -20,7 +20,7 @@ Requires Windows 64-bit, .NET Framework 4.8, and running as administrator.
 | --- | --- |
 | Frame rate lock | Sets a new frame rate limit and removes the forced 60 Hz in fullscreen. Needs the one-time driver setup below. |
 | Change FOV by (%) | Widens or narrows the field of view, from -95% to +95%. |
-| Widescreen support | Replaces 1920x1080 in the video options with your monitor's native resolution. Not available on the current game version. |
+| Widescreen support | Replaces 1920x1080 in the video options with your monitor's native resolution. |
 | Disable Steam check | Starts the game without starting Steam first. If the game doesn't start, untick it. |
 | Disable camera auto rotate | Stops the camera from turning by itself while you move. Mostly for mouse users. |
 | Disable camera reset on lock-on | Pressing lock-on with **no enemy in range** no longer snaps the camera forward. |
@@ -31,7 +31,7 @@ Requires Windows 64-bit, .NET Framework 4.8, and running as administrator.
 | Dark mode | Click the sun/moon icon to switch, or right-click it to follow Windows. |
 
 ## Game version
-Tested on the latest game version only, 1.17.x (`eldenring.exe` 2.7.2.0), including `Start game with Seamless Co-op`. Everything works except widescreen, which stays greyed out. Reopening the tool while the game runs hasn't been tested yet. Other game versions show as untested. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
+Tested on the latest game version only, 1.17.x (`eldenring.exe` 2.7.2.0), including `Start game with Seamless Co-op`. Widescreen is available again but hasn't been tested in the game yet, and neither has reopening the tool while the game runs. Other game versions show as untested. Hover the status bar to see the game version and any features that weren't found. Unfound features are greyed out rather than guessed at. See [TESTING.md](TESTING.md) for testing a new game version.
 
 ## One-time driver setup
 The game forces VSYNC and 60 Hz in fullscreen, so a higher frame rate needs these overridden in your graphics driver.
@@ -83,6 +83,11 @@ To release, create a draft release with a tag matching `AssemblyVersion` (e.g. `
 Issues and pull requests are welcome. Licensed under the MIT License, see [LICENSE](LICENSE).
 
 ## Version History
+* v1.2.5
+  * reopening the tool while a game started with `Start game without EAC` runs no longer asks to restart the game
+  * widescreen support is found again on game version 1.17.x (eldenring.exe 2.7.2.0), not tested in the game yet
+  * game speed is checked again if the game hasn't finished loading when the tool attaches, instead of staying greyed out
+  * the log and patch data moved to `%LocalAppData%\er-multi-tool`
 * v1.2.4 (2026-12-11)
   * tested on game version 1.17.x (eldenring.exe 2.7.2.0), including Seamless Co-op: everything works except widescreen
   * fixed a game crash: Runes loss could patch unrelated code on newer game versions, and its pattern now only matches the right code

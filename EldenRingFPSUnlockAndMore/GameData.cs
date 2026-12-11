@@ -54,7 +54,6 @@ namespace EldenRingFPSUnlockAndMore
         /**
             DATA SECTION. All resolutions are listed in memory as <int>width1 <int>height1 <int>width2 <int>height2 ...
             Overwrite an unused one with desired new one. Some glitches, 1920x1080 and 1280x720 works best.
-            TODO: not found on eldenring.exe 2.7.2.0 (the scaling pattern has no match), needs new patterns, see TESTING.md.
          */
         internal const string PATTERN_RESOLUTION_DEFAULT = "80 07 00 00 38 04 00 00 00 08 00 00 80 04 00 00"; // 1920x1080
         internal const string PATTERN_RESOLUTION_DEFAULT_720 = "00 05 00 00 D0 02 00 00 A0 05 00 00 2A 03 00 00"; // 1280x720
@@ -62,16 +61,17 @@ namespace EldenRingFPSUnlockAndMore
 
         /**
             Conditional jump instruction that determines if 16/9 scaling for game is enforced or not, overwrite with non conditional JMP so widescreen won't get clinched.
-            00007FF7A30C8D73 | 8B01                       | mov eax,dword ptr ds:[rcx]                                     |
-            00007FF7A30C8D75 | 85C0                       | test eax,eax                                                   |
-            00007FF7A30C8D77 | 74 42                      | je eldenring.7FF7A30C8DBB                                      | calculation for screen scaling
-            00007FF7A30C8D79 | 44:8B59 04                 | mov r11d,dword ptr ds:[rcx+4]                                  | resolution scaling calculation...
-            00007FF7A30C8D7D | 45:85DB                    | test r11d,r11d                                                 |
-            00007FF7A30C8D80 | 74 39                      | je eldenring.7FF7A30C8DBB                                      |
-            00007FF7A30C8D82 | 41:8BD3                    | mov edx,r11d                                                   |
+            eldenring.exe+19EF144 | 41:8B84CC E0030000      | mov eax,dword ptr ds:[r12+rcx*8+3E0]                           | aspect ratio width
+            eldenring.exe+19EF14C | 85C0                    | test eax,eax                                                   |
+            eldenring.exe+19EF14E | 74 4F                   | je eldenring.exe+19EF19F                                       | keeps width and height as they are
+            eldenring.exe+19EF150 | 45:8B94CC E4030000      | mov r10d,dword ptr ds:[r12+rcx*8+3E4]                          | aspect ratio height, resolution scaling calculation...
+            eldenring.exe+19EF158 | 45:85D2                 | test r10d,r10d                                                 |
+            eldenring.exe+19EF15B | 74 42                   | je eldenring.exe+19EF19F                                       |
+
+            eldenring.exe+19EF14E (Version 2.7.2.0)
          */
-        internal const string PATTERN_RESOLUTION_SCALING_FIX = "8B ?? 85 ?? 74 ?? 44 8B ?? ?? 45 85 ?? 74 ?? 41 8B";
-        internal const int PATTERN_RESOLUTION_SCALING_FIX_OFFSET = 4;
+        internal const string PATTERN_RESOLUTION_SCALING_FIX = "85 C0 74 ?? 45 8B 94 CC ?? ?? ?? ?? 45 85 D2 74";
+        internal const int PATTERN_RESOLUTION_SCALING_FIX_OFFSET = 2;
         internal static readonly byte[] PATCH_RESOLUTION_SCALING_FIX_ENABLE = new byte[] { 0xEB };  // jmp
         internal static readonly byte[] PATCH_RESOLUTION_SCALING_FIX_DISABLE = new byte[] { 0x74 }; // je
 

@@ -96,6 +96,16 @@ namespace EldenRingFPSUnlockAndMore.Tests
         }
 
         [TestMethod]
+        public void WidescreenScalingPatternOn2720()
+        {
+            // from eldenring.exe 2.7.2.0, +0x19EF144: mov eax,[r12+rcx*8+3E0]; test eax,eax; je; mov r10d,[r12+rcx*8+3E4]; test r10d,r10d; je
+            byte[] code = { 0x41, 0x8B, 0x84, 0xCC, 0xE0, 0x03, 0x00, 0x00, 0x85, 0xC0, 0x74, 0x4F, 0x45, 0x8B, 0x94, 0xCC, 0xE4, 0x03, 0x00, 0x00, 0x45, 0x85, 0xD2, 0x74, 0x42 };
+            long index = PatternMatcher.IndexOf(code, GameData.PATTERN_RESOLUTION_SCALING_FIX);
+            Assert.AreEqual(8L, index);
+            Assert.AreEqual(GameData.PATCH_RESOLUTION_SCALING_FIX_DISABLE[0], code[index + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET]);
+        }
+
+        [TestMethod]
         public void CountsMatchesUpToLimit()
         {
             byte[] data = { 0xE8, 0x01, 0xE8, 0x02, 0xE8, 0x03 };
@@ -260,6 +270,25 @@ namespace EldenRingFPSUnlockAndMore.Tests
             Assert.IsFalse(AttachPolicy.EacBlocksAttach(false, false, false));
             Assert.IsFalse(AttachPolicy.EacBlocksAttach(true, true, false));  // Seamless Co-op
             Assert.IsFalse(AttachPolicy.EacBlocksAttach(true, false, true));  // started by the tool
+        }
+
+        [TestMethod]
+        public void ReopenedToolDoesNotAskToRestartItsOwnGame()
+        {
+            // steam_appid.txt is gone, but an earlier run attached to this process: offlineGame is true
+            Assert.IsFalse(AttachPolicy.NeedsRestart(false, false, false, true));
+            Assert.IsTrue(AttachPolicy.NeedsRestart(false, false, false, false)); // unknown game
+            Assert.IsTrue(AttachPolicy.NeedsRestart(false, false, true, true));   // EAC always asks
+            Assert.IsFalse(AttachPolicy.NeedsRestart(true, true, false, false));  // Seamless Co-op
+        }
+
+        [TestMethod]
+        public void SeamlessRequestedForOfflineGameNeedsRestart()
+        {
+            Assert.IsTrue(AttachPolicy.IsWrongMode(true, false, false, true));
+            Assert.IsTrue(AttachPolicy.NeedsRestart(true, false, false, true));
+            Assert.IsFalse(AttachPolicy.IsWrongMode(true, true, false, true));
+            Assert.IsFalse(AttachPolicy.IsWrongMode(false, false, false, true));
         }
 
         [TestMethod]

@@ -53,6 +53,19 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         private readonly List<string> _adopted = new List<string>();
 
+        /// <summary>
+        /// Features not found in the attached game, shown in the status bar tooltip.
+        /// </summary>
+        private readonly List<string> _missing = new List<string>();
+        private const string FEATURE_GAME_SPEED = "game speed";
+
+        /// <summary>
+        /// Addresses of the code that reads the game speed. The game can set the pointer it uses after we attach, so it is
+        /// checked again until it is set.
+        /// </summary>
+        private List<long> _timescaleMatches = new List<long>();
+        private readonly DispatcherTimer _dispatcherTimerTimescale = new DispatcherTimer();
+
         internal bool _codeCave_fovmultiplier = false;
         internal const string _DATACAVE_FOV_MULTIPLIER = "dfovMultiplier";
         internal const string _CODECAVE_FOV_MULTIPLIER = "cfovMultiplier";
@@ -352,6 +365,9 @@ namespace EldenRingFPSUnlockAndMore
             });
             _dispatcherTimerGameCheck.Interval = new TimeSpan(0, 0, 0, 0, 2000);
 
+            _dispatcherTimerTimescale.Tick += (s, a) => RetryTimescale();
+            _dispatcherTimerTimescale.Interval = TimeSpan.FromSeconds(3);
+
             ResetGame();
             bStart.IsEnabled = true;
             bStartSeamless.IsEnabled = true;
@@ -371,6 +387,7 @@ namespace EldenRingFPSUnlockAndMore
 
             // cleanup
             _dispatcherTimerGameCheck.Stop();
+            _dispatcherTimerTimescale.Stop();
             if (_gameAccessHwnd != IntPtr.Zero)
                 WinAPI.CloseHandle(_gameAccessHwnd);
             // patches stay in the game on purpose, the saved patch state lets a restarted tool take them over
@@ -424,6 +441,25 @@ namespace EldenRingFPSUnlockAndMore
             }
             catch (Exception)
             {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// True if an earlier run of this tool attached to this same game process. It only does that without EAC.
+        /// </summary>
+        private static bool WasAttachedBefore(Process game)
+        {
+            try
+            {
+                if (!File.Exists(PatchStatePath))
+                    return false;
+                PatchState state = PatchState.Parse(File.ReadAllText(PatchStatePath));
+                return state != null && state.Matches(game.Id, game.StartTime.ToUniversalTime().Ticks, game.MainModule.BaseAddress.ToInt64());
+            }
+            catch (Exception ex)
+            {
+                LogToFile($"Couldn't check the patch state: {ex.Message}");
                 return false;
             }
         }
@@ -520,11 +556,11 @@ namespace EldenRingFPSUnlockAndMore
                 LogToFile($"Game main module unavailable: {ex.Message}");
                 return GameCheckResult.NotReady;
             }
-            bool appIdExists = File.Exists(Path.Combine(gameDir, "steam_appid.txt"));
+            bool offlineGame = File.Exists(Path.Combine(gameDir, "steam_appid.txt")) || WasAttachedBefore(game);
 
             // Seamless Co-op was requested but the game runs vanilla offline
-            bool wrongMode = seamless && !seamlessLoaded && !eacRunning && appIdExists;
-            bool needsRestart = eacRunning || (!seamlessLoaded && !appIdExists) || wrongMode;
+            bool wrongMode = AttachPolicy.IsWrongMode(seamless, seamlessLoaded, eacRunning, offlineGame);
+            bool needsRestart = AttachPolicy.NeedsRestart(seamless, seamlessLoaded, eacRunning, offlineGame);
             // the user already declined to restart this process, or we just restarted it ourselves (EAC may still run)
             if (game.Id == _noRestartPid || (DateTime.Now - _restartedAt).TotalMinutes < 3)
                 needsRestart = false;
@@ -925,7 +961,6 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_hertzlock = 0x0;
                 }
 
-                // TODO: widescreen isn't found on eldenring.exe 2.7.2.0, needs new patterns, see TESTING.md
                 Size nativeRes = GetDpiSafeResolution();
                 if (nativeRes != Size.Empty && nativeRes.Width > 1)
                 {
@@ -970,7 +1005,8 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                _offset_timescale = FindTimescale(patternScan);
+                _timescaleMatches = patternScan.FindAllPatterns(GameData.PATTERN_TIMESCALE, FEATURE_GAME_SPEED);
+                _offset_timescale = ResolveTimescale(_timescaleMatches, true);
 
                 _offset_deathpenalty = patternScan.FindUniquePattern(GameData.PATTERN_DEATHPENALTY, "Runes loss") + GameData.PATTERN_DEATHPENALTY_OFFSET;
                 Debug.WriteLine($"death penalty found at: 0x{_offset_deathpenalty:X}");
@@ -1026,60 +1062,63 @@ namespace EldenRingFPSUnlockAndMore
                 return;
             }
 
-            List<string> missing = new List<string>();
+            _missing.Clear();
             if (_offset_framelock == 0x0)
             {
                 LogToFile("frame tick not found...");
-                missing.Add("frame rate lock");
+                _missing.Add("frame rate lock");
                 cbFramelock.IsEnabled = false;
             }
 
             if (_offset_hertzlock == 0x0)
             {
                 LogToFile("hertz lock not found...");
-                missing.Add("60 Hz lock (hertz)");
+                _missing.Add("60 Hz lock (hertz)");
             }
 
             if (_offset_fovmultiplier == 0x0 || !_codeCave_fovmultiplier)
             {
                 LogToFile("FOV multiplier not found...");
-                missing.Add("FOV");
+                _missing.Add("FOV");
                 cbFov.IsEnabled = false;
             }
 
             if (_offset_resolution == 0x0)
             {
                 LogToFile("resolution not found...");
-                missing.Add("widescreen");
+                _missing.Add("widescreen");
                 cbAddWidescreen.IsEnabled = false;
             }
 
             if (_offset_deathpenalty == 0x0)
             {
                 LogToFile("death penalty not found...");
-                missing.Add("Runes loss");
+                _missing.Add("Runes loss");
                 cbDeathPenalty.IsEnabled = false;
             }
 
             if (_offset_camrotation == 0x0)
             {
                 LogToFile("cam rotation not found...");
-                missing.Add("camera rotation");
+                _missing.Add("camera rotation");
                 cbCamRotation.IsEnabled = false;
             }
 
             if (_offset_camreset == 0x0)
             {
                 LogToFile("cam reset not found...");
-                missing.Add("camera reset");
+                _missing.Add("camera reset");
                 cbCamLockReset.IsEnabled = false;
             }
 
             if (_offset_timescale == 0x0)
             {
                 LogToFile("time scale not found...");
-                missing.Add("game speed");
+                _missing.Add(FEATURE_GAME_SPEED);
                 cbGameSpeed.IsEnabled = false;
+                // the code is there but the game hasn't set the pointer yet, keep checking
+                if (_timescaleMatches.Count > 0)
+                    _dispatcherTimerTimescale.Start();
             }
 
             bPatch.IsEnabled = true;
@@ -1088,10 +1127,20 @@ namespace EldenRingFPSUnlockAndMore
             bool patched = PatchGame(false);
             if (!_running)
                 return; // the game exited while reading, ResetGame already set the status
+            ShowReadyStatus(patched);
+        }
 
+        /// <summary>
+        /// Shows that the game is attached, with the features that weren't found in the tooltip.
+        /// </summary>
+        /// <param name="patched">True if any patch has been applied.</param>
+        private void ShowReadyStatus(bool patched)
+        {
             List<string> notes = new List<string>();
-            if (missing.Count > 0)
-                notes.Add("Not found in this game version:\n" + string.Join("\n", missing));
+            if (_missing.Count > 0)
+                notes.Add("Not found in this game version:\n" + string.Join("\n", _missing));
+            if (_dispatcherTimerTimescale.IsEnabled)
+                notes.Add("Game speed may only be available once the game has loaded, checking again...");
             if (!_gameVersionTested)
                 notes.Add($"Game version {_gameVersion ?? "unknown"} hasn't been tested with this tool.");
             if (_adopted.Count > 0)
@@ -1100,13 +1149,13 @@ namespace EldenRingFPSUnlockAndMore
                 notes.Add("Runes loss and game speed are only applied when you click Patch game.");
 
             string status = patched ? "game patched" : "ready";
-            if (missing.Count > 0)
-                status += $", {missing.Count} not found";
+            if (_missing.Count > 0)
+                status += $", {_missing.Count} not found";
             else if (!_gameVersionTested)
                 status += ", untested";
             if (notes.Count > 0)
                 status += " (hover)";
-            UpdateStatus(status, missing.Count > 0 || !_gameVersionTested ? Brushes.Orange : Brushes.Green);
+            UpdateStatus(status, _missing.Count > 0 || !_gameVersionTested ? Brushes.Orange : Brushes.Green);
             tbStatus.ToolTip = notes.Count > 0 ? string.Join("\n\n", notes) : null;
         }
 
@@ -1158,14 +1207,36 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// Checks the game speed again after the game had time to set its pointer, and enables the option once it is found.
+        /// </summary>
+        private void RetryTimescale()
+        {
+            if (!CanPatchGame()) // resets (and stops this timer) if the game has exited
+            {
+                _dispatcherTimerTimescale.Stop();
+                return;
+            }
+            long address = ResolveTimescale(_timescaleMatches, false);
+            if (address == 0x0)
+                return;
+            _dispatcherTimerTimescale.Stop();
+            _offset_timescale = address;
+            _missing.Remove(FEATURE_GAME_SPEED);
+            cbGameSpeed.IsEnabled = true;
+            LogToFile("game speed: found after checking again");
+            ShowReadyStatus(_lastStatusText != null && _lastStatusText.StartsWith("game patched"));
+        }
+
+        /// <summary>
         /// Finds the game speed float. The code reading it can appear more than once (2.7.2.0 has two copies), which is
         /// fine as long as every match leads to the same address. Every read along the pointer chain must succeed and the
         /// float must look like a game speed, otherwise "Patch game" could write to an unrelated address.
         /// </summary>
+        /// <param name="matches">The addresses of the code.</param>
+        /// <param name="log">False to check silently, for repeated checks.</param>
         /// <returns>The address of the game speed float, 0 if not found.</returns>
-        private long FindTimescale(PatternScan patternScan)
+        private static long ResolveTimescale(List<long> matches, bool log)
         {
-            List<long> matches = patternScan.FindAllPatterns(GameData.PATTERN_TIMESCALE, "game speed");
             if (matches.Count == 0)
                 return 0x0;
             long found = 0x0;
@@ -1177,23 +1248,27 @@ namespace EldenRingFPSUnlockAndMore
                 long lpTimescaleManager = CaveMath.RipTarget(ref_lpTimeRelated, relative);
                 if (!IsValidAddress(lpTimescaleManager) || !TryRead(lpTimescaleManager, out Int64 timescaleManager) || !IsValidAddress(timescaleManager))
                 {
-                    LogToFile($"game speed: the pointer at 0x{lpTimescaleManager:X} isn't set, not used.");
+                    if (log)
+                        LogToFile($"game speed: the pointer at 0x{lpTimescaleManager:X} isn't set, not used.");
                     return 0x0;
                 }
                 long timescaleAddress = timescaleManager + timescaleOffset;
                 if (found != 0x0 && found != timescaleAddress)
                 {
-                    LogToFile("game speed: the matches lead to different addresses, not used.");
+                    if (log)
+                        LogToFile("game speed: the matches lead to different addresses, not used.");
                     return 0x0;
                 }
                 found = timescaleAddress;
             }
             if (!IsValidAddress(found) || !TryRead(found, out float timescale) || !PatchChecks.IsPlausibleTimescale(timescale))
             {
-                LogToFile($"game speed: address 0x{found:X} doesn't hold a game speed, not used.");
+                if (log)
+                    LogToFile($"game speed: address 0x{found:X} doesn't hold a game speed, not used.");
                 return 0x0;
             }
-            LogToFile($"game speed: {matches.Count} match(es), all lead to the same address, current speed {timescale:0.##}");
+            if (log)
+                LogToFile($"game speed: {matches.Count} match(es), all lead to the same address, current speed {timescale:0.##}");
             return found;
         }
 
@@ -1437,6 +1512,9 @@ namespace EldenRingFPSUnlockAndMore
             _gameVersion = null;
             _gameVersionTested = true;
             _adopted.Clear();
+            _missing.Clear();
+            _dispatcherTimerTimescale.Stop();
+            _timescaleMatches = new List<long>();
             if (_memoryCaveGenerator != null)
                 _memoryCaveGenerator.ClearCaves();
             _memoryCaveGenerator = null;
@@ -1935,21 +2013,6 @@ namespace EldenRingFPSUnlockAndMore
             else
                 LogToFile($"Couldn't write {bytes.Length} bytes at 0x{lpBaseAddress:X}");
             return written;
-        }
-
-        /// <summary>
-        /// Reads a compile-time static, relative 4 bytes offset from an instruction and dereferences it.
-        /// </summary>
-        /// <param name="addressToRelativeOffset">The address the offset is located at.</param>
-        /// <param name="address">The actual, non-relative address the offset points to.</param>
-        /// <returns>True if the offset could be read.</returns>
-        private static bool TryDereferenceRelativeOffset(Int64 addressToRelativeOffset, out Int64 address)
-        {
-            address = 0x0;
-            if (!TryRead(addressToRelativeOffset, out Int32 relative))
-                return false;
-            address = addressToRelativeOffset + relative + 0x4;
-            return true;
         }
 
         /// <summary>
