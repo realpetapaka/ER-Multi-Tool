@@ -58,8 +58,6 @@ namespace EldenRingFPSUnlockAndMore
          */
         internal const string PATTERN_RESOLUTION_DEFAULT = "80 07 00 00 38 04 00 00 00 08 00 00 80 04 00 00"; // 1920x1080
         internal const string PATTERN_RESOLUTION_DEFAULT_720 = "00 05 00 00 D0 02 00 00 A0 05 00 00 2A 03 00 00"; // 1280x720
-        internal static readonly byte[] PATCH_RESOLUTION_DEFAULT_DISABLE = new byte[] { 0x80, 0x07, 0x00, 0x00, 0x38, 0x04, 0x00, 0x00 };
-        internal static readonly byte[] PATCH_RESOLUTION_DEFAULT_DISABLE_720 = new byte[] { 0x00, 0x05, 0x00, 0x00, 0xD0, 0x02, 0x00, 0x00 };
 
 
         /**

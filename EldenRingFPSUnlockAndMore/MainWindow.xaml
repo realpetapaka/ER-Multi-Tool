@@ -110,7 +110,7 @@
                     </Button>
                     <Label DockPanel.Dock="Right" FontSize="12 px" TabIndex="14">
                         <TextBlock>
-                            <Hyperlink NavigateUri="https://realpetapaka.pages.dev/#" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand"><Run x:Name="rVersion" Text="v1.2.4" /> - by realpetapaka</Hyperlink><Run Text=", orig. " /><Hyperlink NavigateUri="https://github.com/uberhalit/EldenRingFpsUnlockAndMore" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand">uberhalit</Hyperlink>
+                            <Hyperlink NavigateUri="https://realpetapaka.pages.dev/#" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand"><Run x:Name="rVersion" Text="v?" /> - by realpetapaka</Hyperlink><Run Text=", orig. " /><Hyperlink NavigateUri="https://github.com/uberhalit/EldenRingFpsUnlockAndMore" RequestNavigate="Hyperlink_RequestNavigate" Cursor="Hand">uberhalit</Hyperlink>
                         </TextBlock>
                     </Label>
                 </DockPanel>

@@ -307,18 +307,6 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
-        /// Gets the data cave original pointer value by name.
-        /// </summary>
-        /// <param name="szCaveName">The unique name of the data cave.</param>
-        /// <returns>The original pointer value of the data cave, null if none found.</returns>
-        internal byte[] GetDataCaveOriginalPointerByName(string szCaveName)
-        {
-            if (!_dataCaves.ContainsKey(szCaveName) || _dataCaves[szCaveName].OriginalInstruction == null)
-                return null;
-            return _dataCaves[szCaveName].OriginalInstruction;
-        }
-
-        /// <summary>
         /// Gets the code cave address of an already created cave by name.
         /// </summary>
         /// <param name="szCaveName">The unique name of the code cave.</param>
