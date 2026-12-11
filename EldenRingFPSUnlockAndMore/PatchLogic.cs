@@ -5,7 +5,7 @@ using System.Text;
 
 namespace EldenRingFPSUnlockAndMore
 {
-    // Pure logic without Windows or WPF dependencies, so it can be unit tested (see tests/ER-Multi-Tool.Tests).
+    // Pure logic without Windows or WPF dependencies, so it can be unit tested (see tests/er-multi-tool.Tests).
 
     /// <summary>
     /// Byte pattern parsing and matching. A pattern is a string like "48 8B ?? 05", '??' is a wildcard.

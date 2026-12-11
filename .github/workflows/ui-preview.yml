@@ -1,8 +1,14 @@
 name: UI preview
 
+# Runs for pull requests and main rather than for every branch push.
+# Run it by hand to preview a branch without a pull request.
 on:
   push:
-    branches: [ '**' ]
+    branches: [ main ]
+    paths:
+      - 'EldenRingFPSUnlockAndMore/**'
+      - '.github/workflows/ui-preview.yml'
+  pull_request:
     paths:
       - 'EldenRingFPSUnlockAndMore/**'
       - '.github/workflows/ui-preview.yml'

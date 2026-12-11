@@ -1,5 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <!-- a fixed manifest identity, not the app version: that is AssemblyVersion in Properties/AssemblyInfo.cs -->
   <assemblyIdentity version="1.0.0.0" name="er-multi-tool.app"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
