@@ -13,7 +13,8 @@ namespace EldenRingFPSUnlockAndMore
         internal static readonly string[] TESTED_EXE_VERSIONS = new string[]
         {
             "1.2.0.0",
-            "1.2.1.0"
+            "1.2.1.0",
+            "2.7.2.0"  // game version 1.17.x, see TESTING.md
         };
 
         /**
