@@ -244,9 +244,19 @@ namespace EldenRingFPSUnlockAndMore
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _path_logs = Path.Combine(local, "EldenRingFPSUnlockAndMore", "logs.log");
-            if (!Directory.Exists(Path.Combine(local, "EldenRingFPSUnlockAndMore")))
-                Directory.CreateDirectory(Path.Combine(local, "EldenRingFPSUnlockAndMore"));
+            _path_logs = Path.Combine(local, APP_NAME, "logs.log");
+            if (!Directory.Exists(Path.Combine(local, APP_NAME)))
+                Directory.CreateDirectory(Path.Combine(local, APP_NAME));
+            // up to v1.2.4 this folder was named EldenRingFPSUnlockAndMore: keep its patch state, so a game patched
+            // by an older version can still be taken over (the state only applies to the game session that wrote it)
+            try
+            {
+                string oldState = Path.Combine(local, "EldenRingFPSUnlockAndMore", "patchstate.txt");
+                string newState = Path.Combine(local, APP_NAME, "patchstate.txt");
+                if (File.Exists(oldState) && !File.Exists(newState))
+                    File.Copy(oldState, newState);
+            }
+            catch { }
 
             // same name as the original EldenRingFpsUnlockAndMore on purpose: two patchers must never patch the same game
             _instanceMutex = new Mutex(true, "ErFpsUnlockAndMore", out bool isNewInstance);

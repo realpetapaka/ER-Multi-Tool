@@ -26,7 +26,7 @@ jobs:
         run: msbuild EldenRingFPSUnlockAndMore.sln /t:Build /p:Configuration=Release /p:Platform=x64 /m /v:minimal
 
       - name: Run tests
-        run: dotnet test tests/ER-Multi-Tool.Tests/ER-Multi-Tool.Tests.csproj --configuration Release
+        run: dotnet test tests/er-multi-tool.Tests/er-multi-tool.Tests.csproj --configuration Release
 
       - name: Upload executable
         uses: actions/upload-artifact@v7

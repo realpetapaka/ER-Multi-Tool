@@ -68,10 +68,10 @@ Patches stay in the game when you close the tool. If you open it again while the
 * Add the game folder and the tool to your antivirus exclusions.
 * Turn off overlays, Steam Broadcast, recording, streaming and "booster" programs.
 * Still stuck? Do a clean driver reinstall with [DDU](https://www.wagnardsoft.com/display-driver-uninstaller-ddu) in safe mode, offline.
-* The log is at `%LocalAppData%\EldenRingFPSUnlockAndMore\logs.log`.
+* The log is at `%LocalAppData%\er-multi-tool\logs.log`.
 
 ## Building
-Build `Release|x64` with Visual Studio 2022, or let GitHub Actions build every push to `main` and every pull request. Run the unit tests with `dotnet test tests/ER-Multi-Tool.Tests/ER-Multi-Tool.Tests.csproj`.
+Build `Release|x64` with Visual Studio 2022, or let GitHub Actions build every push to `main` and every pull request. Run the unit tests with `dotnet test tests/er-multi-tool.Tests/er-multi-tool.Tests.csproj`.
 
 To release, create a draft release with a tag matching `AssemblyVersion` (e.g. `v1.2.4` for 1.2.4.0) and publish it. Publishing builds the exe from the tag and attaches it with its SHA-256 checksum.
 

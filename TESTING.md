@@ -26,4 +26,4 @@ Known crash: on 1.17.x the game crashed after `Patch game` with camera rotation,
 
 When everything works, add the exe's file version (shown in the status bar tooltip and the log) to `TESTED_EXE_VERSIONS` in `GameData.cs`.
 
-The log is at `%LocalAppData%\EldenRingFPSUnlockAndMore\logs.log`.
+The log is at `%LocalAppData%\er-multi-tool\logs.log`.
