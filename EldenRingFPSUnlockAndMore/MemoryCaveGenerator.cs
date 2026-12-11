@@ -75,8 +75,8 @@ namespace EldenRingFPSUnlockAndMore
 
         private Dictionary<string, DataCave> _dataCaves;
         private Dictionary<string, CodeCave> _codeCaves;
-        private static IntPtr _hProcess;
-        private static long _lpBaseAddress;
+        private readonly IntPtr _hProcess;
+        private readonly long _lpBaseAddress;
 
         /// <summary>
         /// Initialize functionality to create and manage memory caves in given process's memory.
@@ -102,7 +102,11 @@ namespace EldenRingFPSUnlockAndMore
         internal bool CreateNewDataCave(string szCaveName, long lpPointerAddress, byte[] cbDataInsert, PointerStyle pointerStyle = PointerStyle.dwRelative)
         {
             if (_dataCaves.ContainsKey(szCaveName))
+            {
+                // like CreateNewCodeCave: restore the original pointer first, or it would be lost
+                DeactivateDataCaveByName(szCaveName);
                 _dataCaves.Remove(szCaveName);
+            }
             long caveAddress = CreateDataCaveForPointer(_hProcess, _lpBaseAddress, lpPointerAddress, pointerStyle.PointerSize(), cbDataInsert);
             if (caveAddress < 0)
                 return false;

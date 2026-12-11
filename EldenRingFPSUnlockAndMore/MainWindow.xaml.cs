@@ -962,16 +962,23 @@ namespace EldenRingFPSUnlockAndMore
 
                 long ref_lpTimeRelated = patternScan.FindPattern(GameData.PATTERN_TIMESCALE) + GameData.PATTERN_TIMESCALE_OFFSET;
                 Debug.WriteLine($"ref_lpTimeRelated found at: 0x{ref_lpTimeRelated:X}");
-                if (IsValidAddress(ref_lpTimeRelated))
+                _offset_timescale = 0x0;
+                // every read along the pointer chain must succeed and the float must look like a game speed,
+                // otherwise a failed read could point "Patch game" at an unrelated address
+                if (IsValidAddress(ref_lpTimeRelated) && TryDereferenceRelativeOffset(ref_lpTimeRelated, out long lpTimescaleManager))
                 {
-                    long lpTimescaleManager = DereferenceRelativeOffset(ref_lpTimeRelated);
                     Debug.WriteLine($"lpTimescaleManager found at: 0x{lpTimescaleManager:X}");
-                    if (IsValidAddress(lpTimescaleManager))
+                    if (IsValidAddress(lpTimescaleManager)
+                        && TryRead(lpTimescaleManager, out Int64 timescaleManager)
+                        && TryRead(ref_lpTimeRelated + GameData.PATTERN_TIMESCALE_POINTER_OFFSET, out Int32 timescaleOffset))
                     {
-                        _offset_timescale = Read<Int64>(lpTimescaleManager) + Read<Int32>(ref_lpTimeRelated + GameData.PATTERN_TIMESCALE_POINTER_OFFSET);
-                        Debug.WriteLine($"fTimescale found at: 0x{_offset_timescale:X}");
-                        if (!IsValidAddress(_offset_timescale))
-                            _offset_timescale = 0x0;
+                        long timescaleAddress = timescaleManager + timescaleOffset;
+                        Debug.WriteLine($"fTimescale found at: 0x{timescaleAddress:X}");
+                        if (IsValidAddress(timescaleManager) && IsValidAddress(timescaleAddress)
+                            && TryRead(timescaleAddress, out float timescale) && PatchChecks.IsPlausibleTimescale(timescale))
+                            _offset_timescale = timescaleAddress;
+                        else
+                            LogToFile($"Game speed address 0x{timescaleAddress:X} doesn't hold a game speed, not used.");
                     }
                 }
 
@@ -1857,16 +1864,25 @@ namespace EldenRingFPSUnlockAndMore
         /// </summary>
         /// <typeparam name="T">The base type to read.</typeparam>
         /// <param name="lpBaseAddress">The address to read from.</param>
-        /// <returns>The given base type read from memory.</returns>
+        /// <param name="value">The value read, default if the read failed.</param>
+        /// <returns>True if all bytes of the value could be read.</returns>
         /// <remarks>GCHandle and Marshal are costy.</remarks>
-        private static T Read<T>(Int64 lpBaseAddress)
+        private static bool TryRead<T>(Int64 lpBaseAddress, out T value) where T : struct
         {
+            value = default(T);
             byte[] lpBuffer = new byte[Marshal.SizeOf(typeof(T))];
-            WinAPI.ReadProcessMemory(_gameAccessHwndStatic, lpBaseAddress, lpBuffer, (ulong)lpBuffer.Length, out _);
+            if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, lpBaseAddress, lpBuffer, (ulong)lpBuffer.Length, out IntPtr read) || read.ToInt64() != lpBuffer.Length)
+                return false;
             GCHandle gcHandle = GCHandle.Alloc(lpBuffer, GCHandleType.Pinned);
-            T structure = (T)Marshal.PtrToStructure(gcHandle.AddrOfPinnedObject(), typeof(T));
-            gcHandle.Free();
-            return structure;
+            try
+            {
+                value = (T)Marshal.PtrToStructure(gcHandle.AddrOfPinnedObject(), typeof(T));
+            }
+            finally
+            {
+                gcHandle.Free();
+            }
+            return true;
         }
 
         /// <summary>
@@ -1891,10 +1907,15 @@ namespace EldenRingFPSUnlockAndMore
         /// Reads a compile-time static, relative 4 bytes offset from an instruction and dereferences it.
         /// </summary>
         /// <param name="addressToRelativeOffset">The address the offset is located at.</param>
-        /// <returns>The actual, non-relative address the offset points to.</returns>
-        private static Int64 DereferenceRelativeOffset(Int64 addressToRelativeOffset)
+        /// <param name="address">The actual, non-relative address the offset points to.</param>
+        /// <returns>True if the offset could be read.</returns>
+        private static bool TryDereferenceRelativeOffset(Int64 addressToRelativeOffset, out Int64 address)
         {
-            return addressToRelativeOffset + Read<Int32>(addressToRelativeOffset) + 0x4;
+            address = 0x0;
+            if (!TryRead(addressToRelativeOffset, out Int32 relative))
+                return false;
+            address = addressToRelativeOffset + relative + 0x4;
+            return true;
         }
 
         /// <summary>
