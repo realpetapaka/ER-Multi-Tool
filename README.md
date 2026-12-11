@@ -1,7 +1,7 @@
 # er-multi-tool
 A small Windows tool for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) that unlocks the frame rate, changes the FOV, tweaks the camera and more. It patches the game's memory while it runs and never changes game files.
 
-This is a personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit), with a Seamless Co-op button, dark mode and a display check added. All credit for the original goes to uberhalit, so please star their repository.
+This is an updated, maintained continuation of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit), whose last release was in March 2022. It works on the current game version (1.17.x) and adds a Seamless Co-op button, dark mode and a display check. All credit for the original goes to uberhalit, so please star their repository.
 
 ![er-multi-tool, dark and light mode](docs/preview.webp)
 
