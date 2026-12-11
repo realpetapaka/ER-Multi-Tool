@@ -128,7 +128,8 @@ namespace EldenRingFPSUnlockAndMore
 
             00007FF70A98B95F (Version 1.2.0.0)
          */
-        internal const string PATTERN_TIMESCALE = "48 8B 05 ?? ?? ?? ?? F3 0F 10 88 ?? ?? ?? ?? F3 0F";
+        // includes the mulss xmm1,[rax+X] that follows, "mov rax,[rip+X]; movss xmm1,[rax+X]" alone is common code
+        internal const string PATTERN_TIMESCALE = "48 8B 05 ?? ?? ?? ?? F3 0F 10 88 ?? ?? ?? ?? F3 0F 59 88";
         internal const int PATTERN_TIMESCALE_OFFSET = 3;
         internal const int PATTERN_TIMESCALE_POINTER_OFFSET = 8;
 

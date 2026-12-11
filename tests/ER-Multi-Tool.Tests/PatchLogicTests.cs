@@ -40,6 +40,43 @@ namespace EldenRingFPSUnlockAndMore.Tests
         }
 
         [TestMethod]
+        public void TimescalePatternMatchesDocumentedCode()
+        {
+            // 1.2.0.0: mov rax,[rip+X]; movss xmm1,[rax+2D4]; mulss xmm1,[rax+270]
+            byte[] code = { 0xE8, 0xB1, 0x19, 0x0A, 0x01, 0x48, 0x8B, 0x05, 0xF2, 0x73, 0x70, 0x03, 0xF3, 0x0F, 0x10, 0x88, 0xD4, 0x02, 0x00, 0x00, 0xF3, 0x0F, 0x59, 0x88, 0x70, 0x02, 0x00, 0x00 };
+            Assert.AreEqual(1, PatternMatcher.Count(code, GameData.PATTERN_TIMESCALE));
+            // the same load followed by something other than the mulss is not the game speed
+            code[22] = 0x58;
+            Assert.AreEqual(0, PatternMatcher.Count(code, GameData.PATTERN_TIMESCALE));
+        }
+
+        [TestMethod]
+        public void DeathPenaltyOffsetPointsAtCall()
+        {
+            // 1.2.1.0: mov r8b,1; mov rdx,rbx; call DecreaseRunes; mov rbx,[rsp+20]; xor al,al
+            byte[] code = { 0x41, 0xB0, 0x01, 0x48, 0x8B, 0xD3, 0xE8, 0xAA, 0xB6, 0x05, 0x00, 0x48, 0x8B, 0x5C, 0x24, 0x20, 0x32, 0xC0 };
+            long index = PatternMatcher.IndexOf(code, GameData.PATTERN_DEATHPENALTY);
+            Assert.AreEqual(0L, index);
+            Assert.AreEqual(0xE8, code[index + GameData.PATTERN_DEATHPENALTY_OFFSET]);
+        }
+
+        [TestMethod]
+        public void CountsMatchesUpToLimit()
+        {
+            byte[] data = { 0xE8, 0x01, 0xE8, 0x02, 0xE8, 0x03 };
+            Assert.AreEqual(0, PatternMatcher.Count(data, "E8 04"));
+            Assert.AreEqual(1, PatternMatcher.Count(data, "E8 02"));
+            Assert.AreEqual(2, PatternMatcher.Count(data, "E8 ??"));
+            Assert.AreEqual(3, PatternMatcher.Count(data, "E8 ??", 10));
+        }
+
+        [TestMethod]
+        public void CountsOverlappingMatches()
+        {
+            Assert.AreEqual(3, PatternMatcher.Count(new byte[] { 0x90, 0x90, 0x90, 0x90 }, "90 90", 10));
+        }
+
+        [TestMethod]
         public void RejectsEmptyPattern()
         {
             Assert.ThrowsException<ArgumentException>(() => PatternMatcher.IndexOf(new byte[] { 0x01 }, " "));

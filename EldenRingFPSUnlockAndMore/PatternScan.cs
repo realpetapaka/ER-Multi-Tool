@@ -88,5 +88,29 @@ namespace EldenRingFPSUnlockAndMore
             long index = PatternMatcher.IndexOf(_data, szPattern);
             return index < 0 ? -1 : _start + index;
         }
+
+        /// <summary>
+        /// Like <see cref="FindPattern"/>, but only if the pattern matches exactly once in the module. On a game version
+        /// the pattern wasn't made for, a loose pattern can also match unrelated code, and patching that crashes the game.
+        /// </summary>
+        /// <param name="szPattern">The pattern.</param>
+        /// <param name="name">Feature name for the log.</param>
+        /// <returns>-1 if the pattern is not found or matches more than once.</returns>
+        internal long FindUniquePattern(string szPattern, string name)
+        {
+            if (_data == null)
+                throw new ObjectDisposedException(nameof(PatternScan));
+            int count = PatternMatcher.Count(_data, szPattern, 2);
+            if (count == 0)
+                return -1;
+            if (count > 1)
+            {
+                MainWindow.LogToFile($"{name}: pattern matches more than once, not used (the game version may have changed this code).");
+                return -1;
+            }
+            long address = FindPattern(szPattern);
+            MainWindow.LogToFile($"{name}: found at eldenring.exe+0x{address - _start:X}");
+            return address;
+        }
     }
 }

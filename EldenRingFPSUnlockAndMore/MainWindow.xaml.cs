@@ -904,7 +904,7 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                _offset_hertzlock = patternScan.FindPattern(GameData.PATTERN_HERTZLOCK) + GameData.PATTERN_HERTZLOCK_OFFSET;
+                _offset_hertzlock = patternScan.FindUniquePattern(GameData.PATTERN_HERTZLOCK, "60 Hz lock") + GameData.PATTERN_HERTZLOCK_OFFSET;
                 Debug.WriteLine($"HertzLock found at: 0x{_offset_hertzlock:X}");
                 if (!IsValidAddress(_offset_hertzlock))
                     _offset_hertzlock = 0x0;
@@ -929,7 +929,7 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_resolution = 0x0;
                     else
                     {
-                        _offset_resolution_scaling_fix = patternScan.FindPattern(GameData.PATTERN_RESOLUTION_SCALING_FIX) + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET;
+                        _offset_resolution_scaling_fix = patternScan.FindUniquePattern(GameData.PATTERN_RESOLUTION_SCALING_FIX, "widescreen scaling") + GameData.PATTERN_RESOLUTION_SCALING_FIX_OFFSET;
                         Debug.WriteLine($"resolution scaling found at: 0x{_offset_resolution_scaling_fix:X}");
                         if (!IsValidAddress(_offset_resolution_scaling_fix))
                             _offset_resolution = 0x0;
@@ -942,7 +942,7 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                _offset_fovmultiplier = patternScan.FindPattern(GameData.PATTERN_FOV_MULTIPLIER) + GameData.PATTERN_FOV_MULTIPLIER_OFFSET;
+                _offset_fovmultiplier = patternScan.FindUniquePattern(GameData.PATTERN_FOV_MULTIPLIER, "FOV") + GameData.PATTERN_FOV_MULTIPLIER_OFFSET;
                 Debug.WriteLine($"pFovMultiplier found at: 0x{_offset_fovmultiplier:X}");
                 if (!IsValidAddress(_offset_fovmultiplier))
                     _offset_fovmultiplier = 0x0;
@@ -960,7 +960,7 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                long ref_lpTimeRelated = patternScan.FindPattern(GameData.PATTERN_TIMESCALE) + GameData.PATTERN_TIMESCALE_OFFSET;
+                long ref_lpTimeRelated = patternScan.FindUniquePattern(GameData.PATTERN_TIMESCALE, "game speed") + GameData.PATTERN_TIMESCALE_OFFSET;
                 Debug.WriteLine($"ref_lpTimeRelated found at: 0x{ref_lpTimeRelated:X}");
                 _offset_timescale = 0x0;
                 // every read along the pointer chain must succeed and the float must look like a game speed,
@@ -982,18 +982,20 @@ namespace EldenRingFPSUnlockAndMore
                     }
                 }
 
-                _offset_deathpenalty = patternScan.FindPattern(GameData.PATTERN_DEATHPENALTY) + GameData.PATTERN_DEATHPENALTY_OFFSET;
+                _offset_deathpenalty = patternScan.FindUniquePattern(GameData.PATTERN_DEATHPENALTY, "Runes loss") + GameData.PATTERN_DEATHPENALTY_OFFSET;
                 Debug.WriteLine($"death penalty found at: 0x{_offset_deathpenalty:X}");
                 if (!IsValidAddress(_offset_deathpenalty))
                     _offset_deathpenalty = 0x0;
                 else 
                 {
                     _patch_deathpenalty_disable = new byte[GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH];
-                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_deathpenalty, _patch_deathpenalty_disable, GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out _))
+                    // the patch NOPs a 5 byte CALL, anything else at this address must not be touched
+                    if (!WinAPI.ReadProcessMemory(_gameAccessHwndStatic, _offset_deathpenalty, _patch_deathpenalty_disable, GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH, out _)
+                        || _patch_deathpenalty_disable[0] != 0xE8)
                         _offset_deathpenalty = 0x0;
                 }
 
-                _offset_camrotation = patternScan.FindPattern(GameData.PATTERN_CAMERA_ROTATION) + GameData.PATTERN_CAMERA_ROTATION_OFFSET;
+                _offset_camrotation = patternScan.FindUniquePattern(GameData.PATTERN_CAMERA_ROTATION, "camera rotation") + GameData.PATTERN_CAMERA_ROTATION_OFFSET;
                 Debug.WriteLine($"cam rotation found at: 0x{_offset_camrotation:X}");
                 if (!IsValidAddress(_offset_camrotation))
                     _offset_camrotation = 0x0;
@@ -1004,7 +1006,7 @@ namespace EldenRingFPSUnlockAndMore
                         _offset_camrotation = 0x0;
                 }
 
-                _offset_camreset = patternScan.FindPattern(GameData.PATTERN_CAMRESET_LOCKON) + GameData.PATTERN_CAMRESET_LOCKON_OFFSET;
+                _offset_camreset = patternScan.FindUniquePattern(GameData.PATTERN_CAMRESET_LOCKON, "camera reset") + GameData.PATTERN_CAMRESET_LOCKON_OFFSET;
                 Debug.WriteLine($"cam reset found at: 0x{_offset_camreset:X}");
                 if (!IsValidAddress(_offset_camreset))
                     _offset_camreset = 0x0;

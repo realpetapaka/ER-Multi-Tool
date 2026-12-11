@@ -10,6 +10,7 @@
   <ItemGroup>
     <!-- the app's pure logic, compiled straight into the tests (no Windows or WPF dependencies) -->
     <Compile Include="..\..\EldenRingFPSUnlockAndMore\PatchLogic.cs" Link="PatchLogic.cs" />
+    <Compile Include="..\..\EldenRingFPSUnlockAndMore\GameData.cs" Link="GameData.cs" />
   </ItemGroup>
 
   <ItemGroup>

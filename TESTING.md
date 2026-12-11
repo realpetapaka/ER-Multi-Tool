@@ -6,7 +6,11 @@ The memory patterns in `EldenRingFPSUnlockAndMore/GameData.cs` were made for eld
 
 1. Start `ER-Multi-Tool.exe` as administrator and start the game with `Start game without EAC`.
 2. Hover the status bar: note the game version and any features listed as "not found".
-3. Check each feature, then untick it and click `Patch game` to check it turns off again.
+3. Test one feature at a time: tick only that one, click `Patch game`, play a bit, then untick it and click `Patch game` to check it turns off again. If the game crashes, the last feature you ticked is the cause.
+
+Code patches are only used if their pattern matches exactly once in eldenring.exe. The log shows each one as `found at eldenring.exe+0x...`, or `pattern matches more than once, not used` when the game changed that code and the feature is greyed out.
+
+Known crash: on 1.17.x the game crashed after `Patch game` with camera rotation, camera reset, Runes loss and game speed (20%) ticked. The patcher used the first match of each pattern back then; it now refuses patterns that match more than once.
 
 | Feature | Works on 1.17.x | Notes |
 | --- | --- | --- |

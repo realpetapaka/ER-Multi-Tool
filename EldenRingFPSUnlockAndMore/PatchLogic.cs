@@ -67,6 +67,31 @@ namespace EldenRingFPSUnlockAndMore
             }
             return -1;
         }
+
+        /// <summary>
+        /// Counts the matches of the pattern in data, stopping once <paramref name="limit"/> matches are found.
+        /// Overlapping matches count separately.
+        /// </summary>
+        internal static int Count(byte[] data, string pattern, int limit = 2)
+        {
+            Parse(pattern, out byte[] bytes, out string mask);
+            int count = 0;
+            long last = (long)data.Length - bytes.Length;
+            for (long ix = 0; ix <= last && count < limit; ix++)
+            {
+                bool found = true;
+                for (int iy = bytes.Length - 1; iy >= 0; iy--)
+                {
+                    if (mask[iy] != 'x' || bytes[iy] == data[ix + iy])
+                        continue;
+                    found = false;
+                    break;
+                }
+                if (found)
+                    count++;
+            }
+            return count;
+        }
     }
 
     /// <summary>
