@@ -1,17 +1,17 @@
-# ER-Multi-Tool
+# er-multi-tool
 A small Windows tool for [Elden Ring](https://en.bandainamcoent.eu/elden-ring/elden-ring) that unlocks the frame rate, changes the FOV, tweaks the camera and more. It patches the game's memory while it runs and never changes game files.
 
 This is a personal build of [Elden Ring FPS Unlocker and more](https://github.com/uberhalit/EldenRingFpsUnlockAndMore) by [uberhalit](https://github.com/uberhalit), with a Seamless Co-op button, dark mode and a display check added. All credit for the original goes to uberhalit, so please star their repository.
 
-![ER-Multi-Tool, dark and light mode](docs/preview.webp)
+![er-multi-tool, dark and light mode](docs/preview.webp)
 
 > [!WARNING]
 > **Offline only, never with Easy Anti-Cheat (EAC).** Patching a game protected by EAC can get your account banned. The tool refuses to attach while EAC runs, unless it started the game itself (offline, without EAC) or the game runs through Seamless Co-op.
 
 ## Download
-Get `ER-Multi-Tool.exe` from the **[latest release](https://github.com/realpetapaka/ER-Multi-Tool/releases)**. To check the download, compare `Get-FileHash ER-Multi-Tool.exe` in PowerShell with the release's `ER-Multi-Tool.exe.sha256`. The exe isn't code-signed, so Windows SmartScreen may warn the first time.
+Get `er-multi-tool.exe`, or the same exe in `er-multi-tool.zip`, from the **[latest release](https://github.com/realpetapaka/er-multi-tool/releases)**. To check the download, compare `Get-FileHash er-multi-tool.exe` in PowerShell with the release's `er-multi-tool.exe.sha256`. The exe isn't code-signed, so Windows SmartScreen may warn the first time.
 
-Builds of `main` and of pull requests are on the [Actions page](https://github.com/realpetapaka/ER-Multi-Tool/actions/workflows/build.yml) (a GitHub login is needed, and builds expire after 90 days).
+Builds of `main` and of pull requests are on the [Actions page](https://github.com/realpetapaka/er-multi-tool/actions/workflows/build.yml) (a GitHub login is needed, and builds expire after 90 days).
 
 Requires Windows 64-bit, .NET Framework 4.8, and running as administrator.
 
@@ -54,7 +54,7 @@ The game forces VSYNC and 60 Hz in fullscreen, so a higher frame rate needs thes
 2. Radeon Settings, `Gaming -> Elden Ring` (add it via `Add -> Browse` if it's missing): set `Wait for Vertical Refresh` to `Enhanced Sync`, `Fast Sync` or `Always Off`.
 
 ## Usage
-1. Start `ER-Multi-Tool.exe` as administrator, every time you play. Patches only live in memory.
+1. Start `er-multi-tool.exe` as administrator, every time you play. Patches only live in memory.
 2. Start the game with `Start game without EAC` or `Start game with Seamless Co-op`.
 3. Tick the options you want. When the tool attaches, it applies frame rate, FOV, widescreen and camera options.
 4. Click `Patch game` to apply changes. Game speed and Runes loss are **only** applied this way, also in Seamless Co-op, where game speed affects the whole session.
@@ -89,6 +89,7 @@ Issues and pull requests are welcome. Licensed under the MIT License, see [LICEN
   * game speed is found on the current game version
   * code patches are only applied where their pattern matches exactly once; anything unclear is greyed out instead of guessed
   * the log shows where each feature was found, which helps with testing new game versions
+  * renamed to er-multi-tool (er-multi-tool.exe); releases also include er-multi-tool.zip with the exe. Settings from earlier versions start fresh
 * v1.2.3 (2026-12-10)
   * the game speed value is now checked before it's used; if it doesn't look right, the option is greyed out
   * setting up the FOV patch again now puts the game's original code back first

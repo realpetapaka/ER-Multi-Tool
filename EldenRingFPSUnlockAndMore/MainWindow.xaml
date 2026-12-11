@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:EldenRingFPSUnlockAndMore"
         xmlns:p="clr-namespace:EldenRingFPSUnlockAndMore.Properties" 
         mc:Ignorable="d"
-        Title="ER-Multi-Tool" Icon="icon.ico" Foreground="{DynamicResource Theme.Foreground}" Width="Auto" Height="Auto" SizeToContent="WidthAndHeight" ResizeMode="CanMinimize" Loaded="Window_Loaded" Closing="Window_Closing" >
+        Title="er-multi-tool" Icon="icon.ico" Foreground="{DynamicResource Theme.Foreground}" Width="Auto" Height="Auto" SizeToContent="WidthAndHeight" ResizeMode="CanMinimize" Loaded="Window_Loaded" Closing="Window_Closing" >
     
     <Window.Resources>
         <Style x:Key="IconButton" TargetType="{x:Type Button}">
