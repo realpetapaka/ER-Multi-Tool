@@ -59,7 +59,7 @@ namespace EldenRingFPSUnlockAndMore
 
         internal const string _SEAMLESS_LAUNCHER = "ersc_launcher.exe";
         internal const string _SEAMLESS_DLL = "ersc.dll";
-        internal const string APP_NAME = "ER-Multi-Tool";
+        internal const string APP_NAME = "er-multi-tool";
 
         /// <summary>
         /// Path to logs file.

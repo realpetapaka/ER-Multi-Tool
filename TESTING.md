@@ -4,7 +4,7 @@ eldenring.exe 2.7.2.0 (game version 1.17.x) is tested: everything works except w
 
 The memory patterns in `EldenRingFPSUnlockAndMore/GameData.cs` were made for eldenring.exe 1.2.0.0/1.2.1.0 (game version 1.02/1.03, 2022). The game is now on 1.17.x. Run through this list on the current game version, offline and without EAC, and note the result.
 
-1. Start `ER-Multi-Tool.exe` as administrator and start the game with `Start game without EAC`.
+1. Start `er-multi-tool.exe` as administrator and start the game with `Start game without EAC`.
 2. Hover the status bar: note the game version and any features listed as "not found".
 3. Test one feature at a time: tick only that one, click `Patch game`, play a bit, then untick it and click `Patch game` to check it turns off again. If the game crashes, the last feature you ticked is the cause.
 

@@ -2,11 +2,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 
-[assembly: AssemblyTitle("ER-Multi-Tool")]
+[assembly: AssemblyTitle("er-multi-tool")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("ER-Multi-Tool")]
+[assembly: AssemblyProduct("er-multi-tool")]
 [assembly: AssemblyCopyright("Copyright © uberhalit 2022, realpetapaka 2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

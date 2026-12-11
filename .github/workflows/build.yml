@@ -31,8 +31,8 @@ jobs:
       - name: Upload executable
         uses: actions/upload-artifact@v7
         with:
-          name: ER-Multi-Tool
-          path: EldenRingFPSUnlockAndMore/bin/x64/Release/ER-Multi-Tool.exe
+          name: er-multi-tool
+          path: EldenRingFPSUnlockAndMore/bin/x64/Release/er-multi-tool.exe
           if-no-files-found: error
 
   release:
@@ -46,7 +46,7 @@ jobs:
       - name: Download executable
         uses: actions/download-artifact@v7
         with:
-          name: ER-Multi-Tool
+          name: er-multi-tool
           path: dist
 
       - name: Attach to release
@@ -56,8 +56,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          $exe = "dist/ER-Multi-Tool.exe"
+          $exe = "dist/er-multi-tool.exe"
+          $zip = "dist/er-multi-tool.zip"
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  ER-Multi-Tool.exe" | Out-File -FilePath "dist/ER-Multi-Tool.exe.sha256" -Encoding ascii -NoNewline
-          gh release upload $env:TAG $exe "dist/ER-Multi-Tool.exe.sha256" --clobber
+          "$hash  er-multi-tool.exe" | Out-File -FilePath "dist/er-multi-tool.exe.sha256" -Encoding ascii -NoNewline
+          # the same exe, zipped
+          Compress-Archive -Path $exe -DestinationPath $zip -Force
+          gh release upload $env:TAG $exe "dist/er-multi-tool.exe.sha256" $zip --clobber
           exit $LASTEXITCODE

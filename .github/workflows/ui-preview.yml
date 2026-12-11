@@ -27,7 +27,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Join-Path $PWD 'EldenRingFPSUnlockAndMore/bin/x64/Release/ER-Multi-Tool.exe'
+          $exe = Join-Path $PWD 'EldenRingFPSUnlockAndMore/bin/x64/Release/er-multi-tool.exe'
           $outDir = Join-Path $PWD 'screenshots'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
@@ -119,7 +119,7 @@ jobs:
                           Write-Host "::warning::Stopping process failed for ${theme}: $_"
                       }
                   }
-                  Get-Process -Name 'ER-Multi-Tool' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                  Get-Process -Name 'er-multi-tool' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
                   Start-Sleep -Seconds 2
               }
           }
