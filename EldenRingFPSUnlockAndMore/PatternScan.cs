@@ -117,6 +117,23 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// Returns the addresses of all matches (at most <paramref name="limit"/>) and logs the code around each.
+        /// </summary>
+        internal List<long> FindAllPatterns(string szPattern, string name, int limit = 8)
+        {
+            if (_data == null)
+                throw new ObjectDisposedException(nameof(PatternScan));
+            List<long> matches = PatternMatcher.FindAll(_data, szPattern, limit);
+            List<long> addresses = new List<long>(matches.Count);
+            foreach (long match in matches)
+            {
+                LogContext(name, match);
+                addresses.Add(_start + match);
+            }
+            return addresses;
+        }
+
+        /// <summary>
         /// Logs the code around a match, so new patterns can be made from a log (see TESTING.md).
         /// </summary>
         private void LogContext(string name, long index)

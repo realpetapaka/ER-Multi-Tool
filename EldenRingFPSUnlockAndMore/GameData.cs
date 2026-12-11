@@ -112,7 +112,8 @@ namespace EldenRingFPSUnlockAndMore
 
             00007FF64A420CD1 (Version 1.2.1.0)
          */
-        internal const string PATTERN_DEATHPENALTY = "41 ?? 01 48 ?? ?? E8 ?? ?? ?? ?? 48 ?? ?? ?? ?? 32 C0";
+        // ends with the function epilogue (add rsp,X): on 2.7.2.0 "... 32 C0" alone also matches unrelated code that uses the call's result
+        internal const string PATTERN_DEATHPENALTY = "41 ?? 01 48 ?? ?? E8 ?? ?? ?? ?? 48 ?? ?? ?? ?? 32 C0 48 83 C4";
         internal const int PATTERN_DEATHPENALTY_OFFSET = 6;
         internal const int PATCH_DEATHPENALTY_INSTRUCTION_LENGTH = 5;
         internal static readonly byte[] PATCH_DEATHPENALTY_ENABLE = new byte[] { 0x90, 0x90, 0x90, 0x90, 0x90 }; // nop
@@ -127,6 +128,8 @@ namespace EldenRingFPSUnlockAndMore
             00007FF70A98B976 | 48:8D1D DBE3B901           | lea rbx,qword ptr ds:[7FF70C529D58]                            |
 
             00007FF70A98B95F (Version 1.2.0.0)
+            2.7.2.0 has two copies of this code (eldenring.exe+0xDECA6F and +0xDED58F), both read the same pointer
+            and offset (0x2CC), so several matches are fine as long as they all lead to the same address.
          */
         // includes the mulss xmm1,[rax+X] that follows, "mov rax,[rip+X]; movss xmm1,[rax+X]" alone is common code
         internal const string PATTERN_TIMESCALE = "48 8B 05 ?? ?? ?? ?? F3 0F 10 88 ?? ?? ?? ?? F3 0F 59 88";

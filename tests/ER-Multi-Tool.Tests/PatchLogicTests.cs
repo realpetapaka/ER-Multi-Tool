@@ -53,11 +53,46 @@ namespace EldenRingFPSUnlockAndMore.Tests
         [TestMethod]
         public void DeathPenaltyOffsetPointsAtCall()
         {
-            // 1.2.1.0: mov r8b,1; mov rdx,rbx; call DecreaseRunes; mov rbx,[rsp+20]; xor al,al
-            byte[] code = { 0x41, 0xB0, 0x01, 0x48, 0x8B, 0xD3, 0xE8, 0xAA, 0xB6, 0x05, 0x00, 0x48, 0x8B, 0x5C, 0x24, 0x20, 0x32, 0xC0 };
+            // 1.2.1.0: mov r8b,1; mov rdx,rbx; call DecreaseRunes; mov rbx,[rsp+20]; xor al,al; add rsp,28; ret
+            byte[] code = { 0x41, 0xB0, 0x01, 0x48, 0x8B, 0xD3, 0xE8, 0xAA, 0xB6, 0x05, 0x00, 0x48, 0x8B, 0x5C, 0x24, 0x20, 0x32, 0xC0, 0x48, 0x83, 0xC4, 0x28, 0xC3 };
             long index = PatternMatcher.IndexOf(code, GameData.PATTERN_DEATHPENALTY);
             Assert.AreEqual(0L, index);
             Assert.AreEqual(0xE8, code[index + GameData.PATTERN_DEATHPENALTY_OFFSET]);
+        }
+
+        // bytes logged from eldenring.exe 2.7.2.0
+        private static readonly byte[] RunesLossRight = { 0x41, 0xB0, 0x01, 0x48, 0x8B, 0xD3, 0xE8, 0x4A, 0x71, 0x06, 0x00, 0x48, 0x8B, 0x5C, 0x24, 0x20, 0x32, 0xC0, 0x48, 0x83, 0xC4, 0x28, 0xC3 }; // +0x59626B, the original code
+        private static readonly byte[] RunesLossWrong = { 0x41, 0x8B, 0x01, 0x48, 0x8B, 0xCB, 0xE8, 0x8F, 0xB4, 0xF9, 0xFF, 0x48, 0x85, 0xC0, 0x75, 0x04, 0x32, 0xC0, 0xEB, 0x02, 0xB0, 0x01 }; // +0x1483AA6, uses the call's result
+
+        [TestMethod]
+        public void DeathPenaltyPatternSkipsUnrelatedCodeOn2720()
+        {
+            Assert.AreEqual(0L, PatternMatcher.IndexOf(RunesLossRight, GameData.PATTERN_DEATHPENALTY));
+            Assert.AreEqual(-1L, PatternMatcher.IndexOf(RunesLossWrong, GameData.PATTERN_DEATHPENALTY));
+        }
+
+        [TestMethod]
+        public void DeathPenaltyPatternMissesPatchedCode()
+        {
+            byte[] patched = (byte[])RunesLossRight.Clone();
+            for (int i = 0; i < GameData.PATCH_DEATHPENALTY_INSTRUCTION_LENGTH; i++)
+                patched[GameData.PATTERN_DEATHPENALTY_OFFSET + i] = GameData.PATCH_DEATHPENALTY_ENABLE[i];
+            Assert.AreEqual(-1L, PatternMatcher.IndexOf(patched, GameData.PATTERN_DEATHPENALTY));
+        }
+
+        [TestMethod]
+        public void BothGameSpeedCopiesOn2720LeadToTheSamePointer()
+        {
+            long[] matchAt = { 0xDECA6F, 0xDED58F };
+            byte[][] code = { new byte[] { 0x48, 0x8B, 0x05, 0x02, 0x41, 0x7A, 0x03, 0xF3, 0x0F, 0x10, 0x88, 0xCC, 0x02, 0x00, 0x00, 0xF3, 0x0F, 0x59, 0x88, 0x68, 0x02, 0x00, 0x00 }, new byte[] { 0x48, 0x8B, 0x05, 0xE2, 0x35, 0x7A, 0x03, 0xF3, 0x0F, 0x10, 0x88, 0xCC, 0x02, 0x00, 0x00, 0xF3, 0x0F, 0x59, 0x88, 0x68, 0x02, 0x00, 0x00 } };
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.AreEqual(0L, PatternMatcher.IndexOf(code[i], GameData.PATTERN_TIMESCALE));
+                long operand = matchAt[i] + GameData.PATTERN_TIMESCALE_OFFSET;
+                int rel = BitConverter.ToInt32(code[i], GameData.PATTERN_TIMESCALE_OFFSET);
+                Assert.AreEqual(0x4590B78L, CaveMath.RipTarget(operand, rel));
+                Assert.AreEqual(0x2CC, BitConverter.ToInt32(code[i], GameData.PATTERN_TIMESCALE_OFFSET + GameData.PATTERN_TIMESCALE_POINTER_OFFSET));
+            }
         }
 
         [TestMethod]

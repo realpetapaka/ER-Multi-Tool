@@ -155,6 +155,15 @@ namespace EldenRingFPSUnlockAndMore
         }
 
         /// <summary>
+        /// The address a RIP relative operand at <paramref name="operandAddress"/> points to, when the operand is the
+        /// last part of its instruction.
+        /// </summary>
+        internal static long RipTarget(long operandAddress, int rel32)
+        {
+            return operandAddress + 4 + rel32;
+        }
+
+        /// <summary>
         /// The rel32 of a RIP relative operand that sits at <paramref name="operandAddress"/> and is the last part of its instruction.
         /// </summary>
         internal static int RipRelative(long operandAddress, long target)
